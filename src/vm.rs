@@ -54,6 +54,13 @@ impl VM {
                 $chunk.constants[byte as usize]
             }};
         }
+        macro_rules! binary_op {
+            ($vm:expr, $op:tt) => {{
+                let b = $vm.value_stack.pop().unwrap();
+                let a = $vm.value_stack.pop().unwrap();
+                $vm.value_stack.push(a $op b);
+            }};
+        }
 
         loop {
             let chunk = self.chunk.as_ref().unwrap();
@@ -73,6 +80,22 @@ impl VM {
                 Ok(OpCode::Constant) => {
                     let constant = read_constant!(self, chunk);
                     self.value_stack.push(constant);
+                }
+                Ok(OpCode::Negate) => {
+                    let value = self.value_stack.pop().unwrap();
+                    self.value_stack.push(-value);
+                }
+                Ok(OpCode::Add) => {
+                    binary_op!(self, +);
+                }
+                Ok(OpCode::Subtract) => {
+                    binary_op!(self, -);
+                }
+                Ok(OpCode::Multiply) => {
+                    binary_op!(self, *);
+                }
+                Ok(OpCode::Divide) => {
+                    binary_op!(self, /);
                 }
                 Err(_) => {
                     println!("Unknown opcode {}", raw_opcode);
