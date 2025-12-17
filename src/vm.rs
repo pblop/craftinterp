@@ -2,6 +2,7 @@
 use crate::debug;
 use crate::{
     chunk::{Chunk, OpCode},
+    compiler::compile,
     value::Value,
 };
 
@@ -27,7 +28,11 @@ impl VM {
             value_stack: Vec::with_capacity(STACK_MAX),
         }
     }
-    pub fn interpret(&mut self, chunk: Chunk) -> InterpretResult {
+    pub fn interpret(&mut self, source: &str) -> InterpretResult {
+        let compile_result = compile(source);
+        return InterpretResult::Ok;
+    }
+    pub fn interpret_chunk(&mut self, chunk: Chunk) -> InterpretResult {
         self.chunk = Some(chunk);
         self.ip = 0;
         self.run()
