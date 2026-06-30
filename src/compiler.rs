@@ -41,14 +41,7 @@ impl<'c> Compiler<'c> {
             Ok(Chunk::new())
         }
     }
-    fn consume(&mut self, token_type: TokenType, message: &str) {
-        if self.parser.current.as_ref().unwrap().token_type == token_type {
-            self.advance();
-            return;
-        }
 
-        self.error_at_current(message);
-    }
     fn advance(&mut self) {
         // Stash the current token in previous.
         self.parser.previous = self.parser.current.take();
@@ -65,7 +58,18 @@ impl<'c> Compiler<'c> {
             self.error(&token.lexeme);
         }
     }
+    /// Advance but also validate that the token has an expected type,
+    /// otherwise, report an error.
+    fn consume(&mut self, token_type: TokenType, message: &str) {
+        if self.parser.current.as_ref().unwrap().token_type == token_type {
+            self.advance();
+            return;
+        }
 
+        self.error_at_current(message);
+    }
+
+    /// Report an error at the location of the current token.
     fn error_at_current(&mut self, message: &str) {
         // Pull the location out of the current token and forward to error_at.
         // TODO: I'd prefer if we didn't clone here, but just borrowed the
@@ -79,7 +83,7 @@ impl<'c> Compiler<'c> {
         let token = self.parser.current.clone().unwrap();
         self.error_at(&token, message);
     }
-    // Report an error at the location of the token we just consumed (previous).
+    /// Report an error at the location of the token we just consumed (previous).
     fn error(&mut self, message: &str) {
         // Pull the location out of the previous token and forward to error_at.
         // See comment in error_at_current for why we clone here.
