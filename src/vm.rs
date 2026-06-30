@@ -2,7 +2,7 @@
 use crate::debug;
 use crate::{
     chunk::{Chunk, OpCode},
-    compiler::compile,
+    compiler::Compiler,
     value::Value,
 };
 
@@ -29,13 +29,14 @@ impl VM {
         }
     }
     pub fn interpret(&mut self, source: &str) -> InterpretResult {
-        let compile_result = compile(source);
-        return InterpretResult::Ok;
-    }
-    pub fn interpret_chunk(&mut self, chunk: Chunk) -> InterpretResult {
-        self.chunk = Some(chunk);
-        self.ip = 0;
-        self.run()
+        match Compiler::new(source).compile() {
+            Ok(chunk) => {
+                self.chunk = Some(chunk);
+                self.ip = 0;
+                self.run()
+            }
+            Err(_) => InterpretResult::CompileError,
+        }
     }
     fn print_stack(&self) {
         print!("[ ");

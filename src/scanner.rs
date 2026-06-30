@@ -5,7 +5,7 @@ pub struct Scanner<'s> {
     line: usize,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum TokenType {
     // Single-character tokens.
     LeftParen,
@@ -54,6 +54,7 @@ pub enum TokenType {
     Eof,
 }
 
+#[derive(Debug, Clone)]
 pub struct Token<'t> {
     pub token_type: TokenType,
     pub lexeme: &'t str,
