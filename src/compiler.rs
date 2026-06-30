@@ -1,11 +1,12 @@
 use crate::{
-    chunk::Chunk,
+    chunk::{Chunk, OpCode},
     scanner::{Scanner, Token, TokenType},
 };
 
 pub struct Compiler<'c> {
     scanner: Scanner<'c>,
     parser: Parser<'c>,
+    compiling_chunk: Option<Chunk>,
 }
 
 pub struct Parser<'p> {
@@ -25,12 +26,15 @@ impl<'c> Compiler<'c> {
                 had_error: false,
                 panic_mode: false,
             },
+            compiling_chunk: None,
         }
     }
     pub fn compile(&mut self) -> Result<Chunk, ()> {
+        self.compiling_chunk = Some(Chunk::new());
         self.advance();
         self.expression();
         self.consume(TokenType::Eof, "Expect end of expression.");
+        self.end_compiler();
 
         // clox returns true if everything went well, false if there was an
         // error, and the chunk is returned via an out parameter. I feel like
@@ -38,7 +42,9 @@ impl<'c> Compiler<'c> {
         if self.parser.had_error {
             Err(())
         } else {
-            Ok(Chunk::new())
+            Ok(self
+                .compiling_chunk
+                .expect("Expected created chunk to exist"))
         }
     }
 
@@ -67,6 +73,26 @@ impl<'c> Compiler<'c> {
         }
 
         self.error_at_current(message);
+    }
+
+    fn emit_byte(&mut self, byte: u8) {
+        match &mut self.compiling_chunk {
+            Some(chunk) => {
+                let previous_line = self.parser.previous.as_ref().unwrap().line;
+                chunk.write(byte, previous_line);
+            }
+            None => todo!(),
+        }
+    }
+    fn emit_bytes(&mut self, byte1: u8, byte2: u8) {
+        self.emit_byte(byte1);
+        self.emit_byte(byte2);
+    }
+    fn emit_return(&mut self) {
+        self.emit_byte(OpCode::Return.into());
+    }
+    fn end_compiler(&mut self) {
+        self.emit_return();
     }
 
     /// Report an error at the location of the current token.

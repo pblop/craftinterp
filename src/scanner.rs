@@ -58,7 +58,7 @@ pub enum TokenType {
 pub struct Token<'t> {
     pub token_type: TokenType,
     pub lexeme: &'t str,
-    pub line: isize,
+    pub line: usize,
 }
 
 macro_rules! two_char_token {
