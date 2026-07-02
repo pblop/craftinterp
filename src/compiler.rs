@@ -1,6 +1,7 @@
 use crate::{
     chunk::{Chunk, OpCode},
     scanner::{Scanner, Token, TokenType},
+    value::Value,
 };
 
 pub struct Compiler<'c> {
@@ -91,9 +92,33 @@ impl<'c> Compiler<'c> {
     fn emit_return(&mut self) {
         self.emit_byte(OpCode::Return.into());
     }
+    fn emit_constant(&mut self, value: Value) {
+        let constant = self.make_constant(value);
+        self.emit_bytes(OpCode::Constant.into(), constant);
+    }
+    fn make_constant(&mut self, value: Value) -> u8 {
+        let constant = self.compiling_chunk.as_mut().unwrap().add_constant(value);
+        if constant > u8::MAX {
+            self.error("Too many constants in one chunk");
+            0
+        } else {
+            constant
+        }
+    }
     fn end_compiler(&mut self) {
         self.emit_return();
     }
+
+    fn number(&mut self) {
+        // Assume the token for the number literal has been consumed and is
+        // stored in previous.
+        let string = self.parser.previous.as_ref().unwrap().lexeme;
+        let value = string.parse::<Value>();
+
+        // Generate code to load that value
+        self.emit_constant(value);
+    }
+    fn expression() {}
 
     /// Report an error at the location of the current token.
     fn error_at_current(&mut self, message: &str) {
