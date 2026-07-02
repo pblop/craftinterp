@@ -52,6 +52,7 @@ pub enum TokenType {
 
     Error,
     Eof,
+    Placeholder,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +60,15 @@ pub struct Token<'t> {
     pub token_type: TokenType,
     pub lexeme: &'t str,
     pub line: usize,
+}
+impl<'t> Token<'t> {
+    pub fn placeholder() -> Self {
+        Token {
+            token_type: TokenType::Placeholder,
+            lexeme: "",
+            line: 0,
+        }
+    }
 }
 
 macro_rules! two_char_token {

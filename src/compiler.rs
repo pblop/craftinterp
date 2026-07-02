@@ -11,8 +11,8 @@ pub struct Compiler<'c> {
 }
 
 pub struct Parser<'p> {
-    current: Option<Token<'p>>,
-    previous: Option<Token<'p>>,
+    current: Token<'p>,
+    previous: Token<'p>,
     had_error: bool,
     panic_mode: bool,
 }
@@ -22,8 +22,8 @@ impl<'c> Compiler<'c> {
         Compiler {
             scanner: Scanner::new(source),
             parser: Parser {
-                current: None,
-                previous: None,
+                current: Token::placeholder(),
+                previous: Token::placeholder(),
                 had_error: false,
                 panic_mode: false,
             },
@@ -50,13 +50,14 @@ impl<'c> Compiler<'c> {
     }
 
     fn advance(&mut self) {
-        // Stash the current token in previous.
-        self.parser.previous = self.parser.current.take();
+        // Stash the current token in previous. Replace current with placeholder
+        // to prevent current from ever having unformed tokens.
+        self.parser.previous = std::mem::replace(&mut self.parser.current, Token::placeholder());
         loop {
             // Step forward through token stream, store the next token in
             // current.
-            self.parser.current = Some(self.scanner.scan_token());
-            let token = self.parser.current.as_ref().unwrap();
+            self.parser.current = self.scanner.scan_token();
+            let token = &self.parser.current;
             if token.token_type != TokenType::Error {
                 break;
             }
@@ -112,8 +113,10 @@ impl<'c> Compiler<'c> {
     fn number(&mut self) {
         // Assume the token for the number literal has been consumed and is
         // stored in previous.
-        let string = self.parser.previous.as_ref().unwrap().lexeme;
-        let value = string.parse::<Value>();
+        let string = self.parser.previous.lexeme;
+        let value = string
+            .parse::<Value>()
+            .expect("Wrong number token while parsing.");
 
         // Generate code to load that value
         self.emit_constant(value);
