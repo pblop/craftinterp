@@ -17,6 +17,20 @@ pub struct Parser<'p> {
     panic_mode: bool,
 }
 
+pub enum Precedence {
+    None,
+    Assignment, // =
+    Or,         // or
+    And,        // and
+    Equality,   // == !=
+    Comparison, // < > <= >=
+    Term,       // + -
+    Factor,     // * /
+    Unary,      // ! -
+    Call,       // . ()
+    Primary,
+}
+
 impl<'c> Compiler<'c> {
     pub fn new(source: &'c str) -> Self {
         Compiler {
@@ -110,6 +124,15 @@ impl<'c> Compiler<'c> {
         self.emit_return();
     }
 
+    /// Handle expressions grouped within parentheses: `(expression)`
+    fn grouping(&mut self) {
+        // Assume the initial ( has already been consumed.
+        // Call back into expression() to compile the expression between the
+        // parentheses.
+        self.expression();
+        // Then parse the closing ).
+        self.consume(TokenType::RightParen, "Expect ')' after expression.");
+    }
     fn number(&mut self) {
         // Assume the token for the number literal has been consumed and is
         // stored in previous.
@@ -121,7 +144,29 @@ impl<'c> Compiler<'c> {
         // Generate code to load that value
         self.emit_constant(value);
     }
-    fn expression() {}
+    fn unary(&mut self) {
+        let operator_type = self.parser.previous.token_type.clone();
+
+        // Compile the operand.
+        self.parse_precedence(Precedence::Unary);
+
+        // Emit the operator instruction (after the operand: push operand to
+        // stack, pop the operand, operate, push the result).
+        match operator_type {
+            TokenType::Minus => {
+                self.emit_byte(OpCode::Negate.into());
+            }
+            _ => {}
+        }
+    }
+
+    fn parse_precedence(&mut self, precedence: Precedence) {
+        // TODO
+    }
+
+    fn expression(&mut self) {
+        self.parse_precedence(Precedence::Assignment);
+    }
 
     /// Report an error at the location of the current token.
     fn error_at_current(&mut self, message: &str) {
