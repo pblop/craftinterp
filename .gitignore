@@ -1,1 +1,5 @@
 /target
+chapters.json
+commit-chapter.sh
+scrape_chapters.py
+.vscode/settings.json
