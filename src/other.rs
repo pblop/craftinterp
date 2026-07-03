@@ -21,3 +21,26 @@ macro_rules! back_to_enum {
         }
     }
 }
+
+// https://stackoverflow.com/a/50334049 modified a bit to look like the one on
+// top
+#[macro_export]
+macro_rules! enum_str {
+    ($(#[$meta:meta])* $vis:vis enum $name:ident {
+        $($(#[$vmeta:meta])* $vname:ident $(= $val:expr)?,)*
+    }) => {
+        $(#[$meta])*
+        $vis enum $name {
+            $($(#[$vmeta])* $vname $(= $val)?,)*
+        }
+
+
+        impl $name {
+            pub fn name(&self) -> &'static str {
+                match self {
+                    $($name::$vname => stringify!($vname)),*
+                }
+            }
+        }
+    };
+}

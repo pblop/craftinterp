@@ -202,7 +202,11 @@ impl<'c> Compiler<'c> {
     fn parse_precedence(&mut self, precedence: Precedence) {
         self.advance();
 
-        match Self::get_rule(&self.parser.previous.token_type).prefix {
+        // First, we concern ourselves with the token we just parsed.
+        // "The first token is _always_ part of some kind of prefix expression,
+        // by definition" (somehow).
+        let previous_rule = Self::get_rule(&self.parser.previous.token_type);
+        match previous_rule.prefix {
             Some(prefix_rule) => {
                 prefix_rule(self);
             }
@@ -212,14 +216,36 @@ impl<'c> Compiler<'c> {
             }
         }
 
-        while precedence <= Self::get_rule(&self.parser.previous.token_type).precedence {
+        // "After parsing that, which may consume one or more tokens, the prefix
+        // expression is done."" We turn to the next token (current).
+        // "Now we look for an infix parser for the next token. If we find one,
+        // it means the prefix expression we already compiled might be an
+        // operand for it. But only if the call to parsePrecedence() has a
+        // precedence that is low enough to permit that infix operator."
+        // "If the next token is too low precedence, or isn’t an infix operator
+        // at all, we’re done."
+        while precedence <= Self::get_rule(&self.parser.current.token_type).precedence {
             self.advance();
-            match Self::get_rule(&self.parser.previous.token_type).infix {
+            // Previous is the previous current (what a sentence).
+            // The `self.parser.current.token_type` on top of this block ==
+            // `self.parser.previous.token_type` right underneath this comment.
+            let new_previous_rule = Self::get_rule(&self.parser.previous.token_type);
+            match new_previous_rule.infix {
                 Some(infix_rule) => {
+                    // "Otherwise, we consume the operator and hand off control
+                    // to the infix parser we found. It consumes whatever other
+                    // tokens it needs (usually the right operand) and returns
+                    // back to parsePrecedence()." We then loop again and again,
+                    // going through every infix operator until we hit a
+                    // non-infix operator, or an operator with too low precedence.
                     infix_rule(self);
                 }
                 None => {
-                    unreachable!("No infix rule found while parsing with precedence.");
+                    unreachable!(
+                        "No infix rule found while parsing with precedence. Token: lexeme: {}, type: {}",
+                        &self.parser.previous.lexeme,
+                        self.parser.previous.token_type.name()
+                    );
                 }
             }
         }
