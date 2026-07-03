@@ -54,6 +54,9 @@ pub enum TokenType {
     Eof,
     Placeholder,
 }
+impl TokenType {
+    pub const COUNT: usize = TokenType::Placeholder as usize + 1;
+}
 
 #[derive(Debug, Clone)]
 pub struct Token<'t> {

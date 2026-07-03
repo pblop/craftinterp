@@ -1,5 +1,6 @@
 use crate::{
     chunk::{Chunk, OpCode},
+    compiler::Precedence::{Assignment, Equality, Primary},
     scanner::{Scanner, Token, TokenType},
     value::Value,
 };
@@ -17,19 +18,38 @@ pub struct Parser<'p> {
     panic_mode: bool,
 }
 
-pub enum Precedence {
-    None,
-    Assignment, // =
-    Or,         // or
-    And,        // and
-    Equality,   // == !=
-    Comparison, // < > <= >=
-    Term,       // + -
-    Factor,     // * /
-    Unary,      // ! -
-    Call,       // . ()
-    Primary,
+crate::back_to_enum! {
+    #[derive(PartialEq, PartialOrd)]
+    #[repr(u8)]
+    pub enum Precedence {
+        None,
+        Assignment, // =
+        Or,         // or
+        And,        // and
+        Equality,   // == !=
+        Comparison, // < > <= >=
+        Term,       // + -
+        Factor,     // * /
+        Unary,      // ! -
+        Call,       // . ()
+        Primary,    // never used.
+    }
 }
+impl Precedence {
+    /// Increment (tighten) the precedence. Saturates at `Primary`
+    pub fn next(self) -> Self {
+        let num = self as u8;
+        let next_num = (num + 1).clamp(0, Primary as u8);
+        Self::try_from(next_num).expect("Tried to increment 'Precedence' enum but failed.")
+    }
+}
+
+pub struct ParseRule<'pr> {
+    prefix: ParseFn<'pr>,
+    infix: ParseFn<'pr>,
+    precedence: Precedence,
+}
+pub type ParseFn<'c> = Option<fn(&mut Compiler<'c>)>;
 
 impl<'c> Compiler<'c> {
     pub fn new(source: &'c str) -> Self {
@@ -59,6 +79,7 @@ impl<'c> Compiler<'c> {
         } else {
             Ok(self
                 .compiling_chunk
+                .take()
                 .expect("Expected created chunk to exist"))
         }
     }
@@ -94,7 +115,7 @@ impl<'c> Compiler<'c> {
     fn emit_byte(&mut self, byte: u8) {
         match &mut self.compiling_chunk {
             Some(chunk) => {
-                let previous_line = self.parser.previous.as_ref().unwrap().line;
+                let previous_line = self.parser.previous.line;
                 chunk.write(byte, previous_line);
             }
             None => todo!(),
@@ -124,6 +145,20 @@ impl<'c> Compiler<'c> {
         self.emit_return();
     }
 
+    fn binary(&mut self) {
+        let operator_type = self.parser.previous.token_type.clone();
+
+        let rule = Self::get_rule(&operator_type);
+        self.parse_precedence(rule.precedence.next());
+
+        match &operator_type {
+            TokenType::Plus => self.emit_byte(OpCode::Add.to_u8()),
+            TokenType::Minus => self.emit_byte(OpCode::Subtract.to_u8()),
+            TokenType::Star => self.emit_byte(OpCode::Multiply.to_u8()),
+            TokenType::Slash => self.emit_byte(OpCode::Divide.to_u8()),
+            _ => unreachable!("Wrong binary operator reached"),
+        }
+    }
     /// Handle expressions grouped within parentheses: `(expression)`
     fn grouping(&mut self) {
         // Assume the initial ( has already been consumed.
@@ -161,7 +196,29 @@ impl<'c> Compiler<'c> {
     }
 
     fn parse_precedence(&mut self, precedence: Precedence) {
-        // TODO
+        self.advance();
+
+        match Self::get_rule(&self.parser.previous.token_type).prefix {
+            Some(prefix_rule) => {
+                prefix_rule(self);
+            }
+            None => {
+                self.error("Expect expression.");
+                return;
+            }
+        }
+
+        while precedence <= Self::get_rule(&self.parser.previous.token_type).precedence {
+            self.advance();
+            match Self::get_rule(&self.parser.previous.token_type).infix {
+                Some(infix_rule) => {
+                    infix_rule(self);
+                }
+                None => {
+                    unreachable!("No infix rule found while parsing with precedence.");
+                }
+            }
+        }
     }
 
     fn expression(&mut self) {
@@ -202,5 +259,85 @@ impl<'c> Compiler<'c> {
         }
         eprintln!(": {}", message);
         self.parser.had_error = true;
+    }
+
+
+    #[rustfmt::skip]
+    const fn get_rule(token_type: &TokenType) -> ParseRule<'c> {
+        // The book uses an array here, but match in rust is more readable than
+        // the equivalent array (no designated initializer syntax in Rust).
+        macro_rules! rule {
+            (None, None, $precedence:ident) => {
+                ParseRule {
+                    prefix: None,
+                    infix: None,
+                    precedence: Precedence::$precedence,
+                }
+            };
+            ($prefix:ident, None, $precedence:ident) => {
+                ParseRule {
+                    prefix: Some(Self::$prefix),
+                    infix: None,
+                    precedence: Precedence::$precedence,
+                }
+            };
+            (None, $infix:ident, $precedence:ident) => {
+                ParseRule {
+                    prefix: None,
+                    infix: Some(Self::$infix),
+                    precedence: Precedence::$precedence,
+                }
+            };
+            ($prefix:ident, $infix:ident, $precedence:ident) => {
+                ParseRule {
+                    prefix: Some(Self::$prefix),
+                    infix: Some(Self::$infix),
+                    precedence: Precedence::$precedence,
+                }
+            };
+        }
+        match token_type {
+            TokenType::LeftParen =>    rule!(grouping, None,   None),
+            TokenType::RightParen =>   rule!(None,     None,   None),
+            TokenType::LeftBrace =>    rule!(None,     None,   None),
+            TokenType::RightBrace =>   rule!(None,     None,   None),
+            TokenType::Comma =>        rule!(None,     None,   None),
+            TokenType::Dot =>          rule!(None,     None,   None),
+            TokenType::Minus =>        rule!(unary,    binary, Term),
+            TokenType::Plus =>         rule!(None,     binary, Term),
+            TokenType::Semicolon =>    rule!(None,     None,   None),
+            TokenType::Slash =>        rule!(None,     binary, Factor),
+            TokenType::Star =>         rule!(None,     binary, Factor),
+            TokenType::Bang =>         rule!(None,     None,   None),
+            TokenType::BangEqual =>    rule!(None,     None,   None),
+            TokenType::Equal =>        rule!(None,     None,   None),
+            TokenType::EqualEqual =>   rule!(None,     None,   None),
+            TokenType::Greater =>      rule!(None,     None,   None),
+            TokenType::GreaterEqual => rule!(None,     None,   None),
+            TokenType::Less =>         rule!(None,     None,   None),
+            TokenType::LessEqual =>    rule!(None,     None,   None),
+            TokenType::Identifier =>   rule!(None,     None,   None),
+            TokenType::String =>       rule!(None,     None,   None),
+            TokenType::Number =>       rule!(number,   None,   None),
+            TokenType::And =>          rule!(None,     None,   None),
+            TokenType::Class =>        rule!(None,     None,   None),
+            TokenType::Else =>         rule!(None,     None,   None),
+            TokenType::False =>        rule!(None,     None,   None),
+            TokenType::For =>          rule!(None,     None,   None),
+            TokenType::Fun =>          rule!(None,     None,   None),
+            TokenType::If =>           rule!(None,     None,   None),
+            TokenType::Nil =>          rule!(None,     None,   None),
+            TokenType::Or =>           rule!(None,     None,   None),
+            TokenType::Print =>        rule!(None,     None,   None),
+            TokenType::Return =>       rule!(None,     None,   None),
+            TokenType::Super =>        rule!(None,     None,   None),
+            TokenType::This =>         rule!(None,     None,   None),
+            TokenType::True =>         rule!(None,     None,   None),
+            TokenType::Var =>          rule!(None,     None,   None),
+            TokenType::While =>        rule!(None,     None,   None),
+            TokenType::Error =>        rule!(None,     None,   None),
+            TokenType::Eof =>          rule!(None,     None,   None),
+            TokenType::Placeholder =>  rule!(None,     None,   None),
+        }
     }
 }

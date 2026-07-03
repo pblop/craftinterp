@@ -2,6 +2,7 @@ mod chunk;
 mod common;
 mod compiler;
 mod debug;
+mod other;
 mod scanner;
 mod value;
 mod vm;
