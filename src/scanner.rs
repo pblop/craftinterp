@@ -226,14 +226,14 @@ impl<'s> Scanner<'s> {
         Token {
             token_type,
             lexeme: &self.source[self.token_start..self.current],
-            line: self.line as isize,
+            line: self.line as usize,
         }
     }
     fn error_token(&self, message: &'s str) -> Token<'s> {
         Token {
             token_type: TokenType::Error,
             lexeme: message,
-            line: self.line as isize,
+            line: self.line as usize,
         }
     }
 

@@ -105,7 +105,7 @@ impl<'c> Compiler<'c> {
     /// Advance but also validate that the token has an expected type,
     /// otherwise, report an error.
     fn consume(&mut self, token_type: TokenType, message: &str) {
-        if self.parser.current.as_ref().unwrap().token_type == token_type {
+        if self.parser.current.token_type == token_type {
             self.advance();
             return;
         }
@@ -240,14 +240,14 @@ impl<'c> Compiler<'c> {
         // This makes one & and one &mut, which is not allowed.
         // So for now, we just clone the token. This is simpler and works. A
         // possible solution would be to use Cell<boolean> for had_error.
-        let token = self.parser.current.clone().unwrap();
+        let token = self.parser.current.clone();
         self.error_at(&token, message);
     }
     /// Report an error at the location of the token we just consumed (previous).
     fn error(&mut self, message: &str) {
         // Pull the location out of the previous token and forward to error_at.
         // See comment in error_at_current for why we clone here.
-        let token = self.parser.previous.clone().unwrap();
+        let token = self.parser.previous.clone();
         self.error_at(&token, message);
     }
     fn error_at(&mut self, token: &Token, message: &str) {
