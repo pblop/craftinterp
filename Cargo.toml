@@ -8,3 +8,4 @@ edition = "2024"
 [features]
 default = []
 debug_trace_execution = []
+debug_print_code = []

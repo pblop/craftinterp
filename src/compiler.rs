@@ -1,6 +1,7 @@
 use crate::{
     chunk::{Chunk, OpCode},
     compiler::Precedence::{Assignment, Equality, Primary},
+    debug::disassemble_chunk,
     scanner::{Scanner, Token, TokenType},
     value::Value,
 };
@@ -143,6 +144,9 @@ impl<'c> Compiler<'c> {
     }
     fn end_compiler(&mut self) {
         self.emit_return();
+        if cfg!(feature = "debug_print_code") && !self.parser.had_error {
+            disassemble_chunk(self.compiling_chunk.as_ref().unwrap(), "code");
+        }
     }
 
     fn binary(&mut self) {
