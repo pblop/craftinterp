@@ -1,6 +1,6 @@
 pub type NumberType = f64;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Value {
     Bool(bool),
     Number(NumberType),

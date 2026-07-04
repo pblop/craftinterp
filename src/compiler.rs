@@ -156,6 +156,14 @@ impl<'c> Compiler<'c> {
         self.parse_precedence(rule.precedence.next());
 
         match &operator_type {
+            TokenType::BangEqual => self.emit_bytes(OpCode::Equal.to_u8(), OpCode::Not.to_u8()),
+            TokenType::EqualEqual => self.emit_byte(OpCode::Equal.to_u8()),
+            TokenType::Greater => self.emit_byte(OpCode::Greater.to_u8()),
+            // a >= b is just !(a < b)
+            TokenType::GreaterEqual => self.emit_bytes(OpCode::Less.to_u8(), OpCode::Not.to_u8()),
+            TokenType::Less => self.emit_byte(OpCode::Less.to_u8()),
+            // a <= b is just !(a > b)
+            TokenType::LessEqual => self.emit_bytes(OpCode::Greater.to_u8(), OpCode::Not.to_u8()),
             TokenType::Plus => self.emit_byte(OpCode::Add.to_u8()),
             TokenType::Minus => self.emit_byte(OpCode::Subtract.to_u8()),
             TokenType::Star => self.emit_byte(OpCode::Multiply.to_u8()),
@@ -346,13 +354,13 @@ impl<'c> Compiler<'c> {
             TokenType::Slash =>        rule!(None,     binary, Factor),
             TokenType::Star =>         rule!(None,     binary, Factor),
             TokenType::Bang =>         rule!(unary,    None,   None),
-            TokenType::BangEqual =>    rule!(None,     None,   None),
+            TokenType::BangEqual =>    rule!(None,     binary, Equality),
             TokenType::Equal =>        rule!(None,     None,   None),
-            TokenType::EqualEqual =>   rule!(None,     None,   None),
-            TokenType::Greater =>      rule!(None,     None,   None),
-            TokenType::GreaterEqual => rule!(None,     None,   None),
-            TokenType::Less =>         rule!(None,     None,   None),
-            TokenType::LessEqual =>    rule!(None,     None,   None),
+            TokenType::EqualEqual =>   rule!(None,     binary, Equality),
+            TokenType::Greater =>      rule!(None,     binary, Comparison),
+            TokenType::GreaterEqual => rule!(None,     binary, Comparison),
+            TokenType::Less =>         rule!(None,     binary, Comparison),
+            TokenType::LessEqual =>    rule!(None,     binary, Comparison),
             TokenType::Identifier =>   rule!(None,     None,   None),
             TokenType::String =>       rule!(None,     None,   None),
             TokenType::Number =>       rule!(number,   None,   None),

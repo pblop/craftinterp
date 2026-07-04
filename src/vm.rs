@@ -117,6 +117,17 @@ impl VM {
                 Ok(OpCode::Nil) => self.value_stack.push(Value::Nil),
                 Ok(OpCode::True) => self.value_stack.push(Value::Bool(true)),
                 Ok(OpCode::False) => self.value_stack.push(Value::Bool(false)),
+                Ok(OpCode::Equal) => {
+                    let b = self.value_stack.pop().unwrap();
+                    let a = self.value_stack.pop().unwrap();
+                    self.value_stack.push(Value::Bool(a == b));
+                }
+                Ok(OpCode::Greater) => {
+                    binary_op!(self, Value::Bool, >)
+                }
+                Ok(OpCode::Less) => {
+                    binary_op!(self, Value::Bool, <)
+                }
                 Ok(OpCode::Negate) => match self.peek(0) {
                     Value::Number(_) => {
                         // Not very proud of this code. The alternative would
@@ -150,7 +161,7 @@ impl VM {
                 }
                 Ok(OpCode::Not) => {
                     let value = self.value_stack.pop().unwrap();
-                    self.value_stack.push();
+                    self.value_stack.push(Value::Bool(value.is_falsy()));
                 }
                 Err(_) => {
                     runtime_error!(self, "Unknown opcode {}", raw_opcode);
