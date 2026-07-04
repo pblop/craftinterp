@@ -200,9 +200,8 @@ impl<'c> Compiler<'c> {
         // Emit the operator instruction (after the operand: push operand to
         // stack, pop the operand, operate, push the result).
         match operator_type {
-            TokenType::Minus => {
-                self.emit_byte(OpCode::Negate.into());
-            }
+            TokenType::Minus => self.emit_byte(OpCode::Negate.into()),
+            TokenType::Bang => self.emit_byte(OpCode::Not.into()),
             _ => {}
         }
     }
@@ -346,7 +345,7 @@ impl<'c> Compiler<'c> {
             TokenType::Semicolon =>    rule!(None,     None,   None),
             TokenType::Slash =>        rule!(None,     binary, Factor),
             TokenType::Star =>         rule!(None,     binary, Factor),
-            TokenType::Bang =>         rule!(None,     None,   None),
+            TokenType::Bang =>         rule!(unary,    None,   None),
             TokenType::BangEqual =>    rule!(None,     None,   None),
             TokenType::Equal =>        rule!(None,     None,   None),
             TokenType::EqualEqual =>   rule!(None,     None,   None),

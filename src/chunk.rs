@@ -14,6 +14,7 @@ crate::back_to_enum! {
         Subtract,
         Multiply,
         Divide,
+        Not,
     }
 }
 

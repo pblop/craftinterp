@@ -148,6 +148,10 @@ impl VM {
                 Ok(OpCode::Divide) => {
                     binary_op!(self, Value::Number, /);
                 }
+                Ok(OpCode::Not) => {
+                    let value = self.value_stack.pop().unwrap();
+                    self.value_stack.push();
+                }
                 Err(_) => {
                     runtime_error!(self, "Unknown opcode {}", raw_opcode);
                     return InterpretResult::RuntimeError;
