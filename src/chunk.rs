@@ -2,14 +2,18 @@ use crate::value::Value;
 
 crate::back_to_enum! {
     #[derive(Debug, Clone, Copy)]
+    #[repr(u8)]
     pub enum OpCode {
-        Return = 0,
-        Constant = 1,
-        Negate = 2,
-        Add = 3,
-        Subtract = 4,
-        Multiply = 5,
-        Divide = 6,
+        Return,
+        Constant,
+        Negate,
+        Nil,
+        True,
+        False,
+        Add,
+        Subtract,
+        Multiply,
+        Divide,
     }
 }
 

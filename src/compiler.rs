@@ -3,7 +3,7 @@ use crate::{
     compiler::Precedence::{Assignment, Equality, Primary},
     debug::disassemble_chunk,
     scanner::{Scanner, Token, TokenType},
-    value::Value,
+    value::{NumberType, Value},
 };
 
 pub struct Compiler<'c> {
@@ -163,6 +163,14 @@ impl<'c> Compiler<'c> {
             _ => unreachable!("Wrong binary operator reached"),
         }
     }
+    fn literal(&mut self) {
+        match self.parser.previous.token_type {
+            TokenType::False => self.emit_byte(OpCode::False.into()),
+            TokenType::Nil => self.emit_byte(OpCode::Nil.into()),
+            TokenType::True => self.emit_byte(OpCode::True.into()),
+            _ => unreachable!(),
+        }
+    }
     /// Handle expressions grouped within parentheses: `(expression)`
     fn grouping(&mut self) {
         // Assume the initial ( has already been consumed.
@@ -176,12 +184,12 @@ impl<'c> Compiler<'c> {
         // Assume the token for the number literal has been consumed and is
         // stored in previous.
         let string = self.parser.previous.lexeme;
-        let value = string
-            .parse::<Value>()
+        let number = string
+            .parse::<NumberType>()
             .expect("Wrong number token while parsing.");
 
         // Generate code to load that value
-        self.emit_constant(value);
+        self.emit_constant(Value::Number(number));
     }
     fn unary(&mut self) {
         let operator_type = self.parser.previous.token_type.clone();
@@ -352,17 +360,17 @@ impl<'c> Compiler<'c> {
             TokenType::And =>          rule!(None,     None,   None),
             TokenType::Class =>        rule!(None,     None,   None),
             TokenType::Else =>         rule!(None,     None,   None),
-            TokenType::False =>        rule!(None,     None,   None),
+            TokenType::False =>        rule!(literal,  None,   None),
             TokenType::For =>          rule!(None,     None,   None),
             TokenType::Fun =>          rule!(None,     None,   None),
             TokenType::If =>           rule!(None,     None,   None),
-            TokenType::Nil =>          rule!(None,     None,   None),
+            TokenType::Nil =>          rule!(literal,  None,   None),
             TokenType::Or =>           rule!(None,     None,   None),
             TokenType::Print =>        rule!(None,     None,   None),
             TokenType::Return =>       rule!(None,     None,   None),
             TokenType::Super =>        rule!(None,     None,   None),
             TokenType::This =>         rule!(None,     None,   None),
-            TokenType::True =>         rule!(None,     None,   None),
+            TokenType::True =>         rule!(literal,  None,   None),
             TokenType::Var =>          rule!(None,     None,   None),
             TokenType::While =>        rule!(None,     None,   None),
             TokenType::Error =>        rule!(None,     None,   None),

@@ -20,6 +20,19 @@ pub enum InterpretResult {
     RuntimeError,
 }
 
+macro_rules! runtime_error {
+    ($vm:expr, $($args:tt)*) => {{
+        eprintln!($($args)*);
+        if let Some(chunk) = &$vm.chunk {
+            let line = chunk.lines[$vm.ip];
+            eprintln!("[line {}] in script", line);
+        } else {
+            eprintln!("[line ??] (Chunk not found while printing a runtime error)");
+        }
+        $vm.reset_stack();
+    }};
+}
+
 impl VM {
     pub fn new() -> Self {
         VM {
@@ -27,6 +40,9 @@ impl VM {
             ip: 0,
             value_stack: Vec::with_capacity(STACK_MAX),
         }
+    }
+    pub fn reset_stack(&mut self) {
+        self.value_stack.clear();
     }
     pub fn interpret(&mut self, source: &str) -> InterpretResult {
         match Compiler::new(source).compile() {
@@ -45,6 +61,10 @@ impl VM {
         }
         println!("]");
     }
+    fn peek(&self, distance: usize) -> &Value {
+        // bounds check performed by vec automatically.
+        &self.value_stack[self.value_stack.len() - 1 - distance]
+    }
     fn run(&mut self) -> InterpretResult {
         macro_rules! read_byte {
             ($vm:expr, $chunk:expr) => {{
@@ -61,10 +81,17 @@ impl VM {
             }};
         }
         macro_rules! binary_op {
-            ($vm:expr, $op:tt) => {{
-                let b = $vm.value_stack.pop().unwrap();
-                let a = $vm.value_stack.pop().unwrap();
-                $vm.value_stack.push(a $op b);
+            ($vm:expr, $valueType:expr, $op:tt) => {{
+                if !$vm.peek(0).is_number() || !$vm.peek(1).is_number() {
+                    runtime_error!($vm, "Operands must be numbers.");
+                    return InterpretResult::RuntimeError;
+                }
+                let b_val = $vm.value_stack.pop().unwrap();
+                let a_val = $vm.value_stack.pop().unwrap();
+
+                let a = a_val.as_number().unwrap();
+                let b = b_val.as_number().unwrap();
+                $vm.value_stack.push($valueType(a $op b));
             }};
         }
 
@@ -87,24 +114,42 @@ impl VM {
                     let constant = read_constant!(self, chunk);
                     self.value_stack.push(constant);
                 }
-                Ok(OpCode::Negate) => {
-                    let value = self.value_stack.pop().unwrap();
-                    self.value_stack.push(-value);
-                }
+                Ok(OpCode::Nil) => self.value_stack.push(Value::Nil),
+                Ok(OpCode::True) => self.value_stack.push(Value::Bool(true)),
+                Ok(OpCode::False) => self.value_stack.push(Value::Bool(false)),
+                Ok(OpCode::Negate) => match self.peek(0) {
+                    Value::Number(_) => {
+                        // Not very proud of this code. The alternative would
+                        // be:
+                        // self.value_stack.pop().unwrap().as_number().unwrap()
+                        // and then a Value::as_number() -> Option<Number>
+                        // function that must return Option because we can't be
+                        // certain that Value is a number generally.
+                        let Some(Value::Number(n)) = self.value_stack.pop() else {
+                            unreachable!()
+                        };
+                        self.value_stack.push(Value::Number(-n));
+                    }
+                    _ => {
+                        runtime_error!(self, "Operand must be a number");
+                        println!("Operand must be a number");
+                        return InterpretResult::RuntimeError;
+                    }
+                },
                 Ok(OpCode::Add) => {
-                    binary_op!(self, +);
+                    binary_op!(self, Value::Number, +);
                 }
                 Ok(OpCode::Subtract) => {
-                    binary_op!(self, -);
+                    binary_op!(self, Value::Number, -);
                 }
                 Ok(OpCode::Multiply) => {
-                    binary_op!(self, *);
+                    binary_op!(self, Value::Number, *);
                 }
                 Ok(OpCode::Divide) => {
-                    binary_op!(self, /);
+                    binary_op!(self, Value::Number, /);
                 }
                 Err(_) => {
-                    println!("Unknown opcode {}", raw_opcode);
+                    runtime_error!(self, "Unknown opcode {}", raw_opcode);
                     return InterpretResult::RuntimeError;
                 }
             }
