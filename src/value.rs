@@ -1,20 +1,15 @@
+use std::rc::Rc;
+
+use crate::object::{Heap, ObjHandle};
+
 pub type NumberType = f64;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Value {
     Bool(bool),
     Number(NumberType),
+    Object(ObjHandle),
     Nil,
-}
-
-impl std::fmt::Display for Value {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Value::Bool(b) => write!(f, "{}", b),
-            Value::Number(n) => write!(f, "{}", n),
-            Value::Nil => write!(f, "nil"),
-        }
-    }
 }
 
 impl Value {
@@ -39,6 +34,35 @@ impl Value {
             Value::Nil => false,
             // This diverges from lox (where all numbers are truthy).
             Value::Number(n) => *n == 0.0,
+            _ => true,
+        }
+    }
+}
+
+// Some Value types require a heap to display (notably Object), so this struct
+// allows us to display them easily.
+pub struct ValueDisplay<'a> {
+    value: &'a Value,
+    heap: &'a Heap,
+}
+impl std::fmt::Display for ValueDisplay<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.value {
+            Value::Bool(b) => write!(f, "{}", b),
+            Value::Number(n) => write!(f, "{}", n),
+            Value::Object(oh) => {
+                let object = self.heap.get(*oh);
+                write!(f, "{}", object)
+            }
+            Value::Nil => write!(f, "nil"),
+        }
+    }
+}
+impl Heap {
+    pub fn display<'a>(&'a self, v: &'a Value) -> ValueDisplay<'a> {
+        ValueDisplay {
+            value: v,
+            heap: self,
         }
     }
 }

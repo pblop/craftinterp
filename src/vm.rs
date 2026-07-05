@@ -3,6 +3,7 @@ use crate::debug;
 use crate::{
     chunk::{Chunk, OpCode},
     compiler::Compiler,
+    object::Heap,
     value::Value,
 };
 
@@ -12,6 +13,7 @@ pub struct VM {
     pub chunk: Option<Chunk>,
     pub ip: usize,
     pub value_stack: Vec<Value>,
+    pub heap: Heap,
 }
 
 pub enum InterpretResult {
@@ -39,13 +41,14 @@ impl VM {
             chunk: None,
             ip: 0,
             value_stack: Vec::with_capacity(STACK_MAX),
+            heap: Heap::new(),
         }
     }
     pub fn reset_stack(&mut self) {
         self.value_stack.clear();
     }
     pub fn interpret(&mut self, source: &str) -> InterpretResult {
-        match Compiler::new(source).compile() {
+        match Compiler::new(source, &mut self.heap).compile() {
             Ok(chunk) => {
                 self.chunk = Some(chunk);
                 self.ip = 0;
@@ -57,7 +60,7 @@ impl VM {
     fn print_stack(&self) {
         print!("[ ");
         for value in &self.value_stack {
-            print!("{} ", value);
+            print!("{} ", self.heap.display(value));
         }
         println!("]");
     }
@@ -100,7 +103,7 @@ impl VM {
 
             if cfg!(feature = "debug_trace_execution") {
                 self.print_stack();
-                debug::disassemble_instruction(chunk, self.ip);
+                debug::disassemble_instruction(&self.heap, chunk, self.ip);
             }
 
             let raw_opcode = read_byte!(self, chunk);

@@ -2,6 +2,7 @@ use crate::{
     chunk::{Chunk, OpCode},
     compiler::Precedence::{Assignment, Equality, Primary},
     debug::disassemble_chunk,
+    object::Heap,
     scanner::{Scanner, Token, TokenType},
     value::{NumberType, Value},
 };
@@ -10,6 +11,7 @@ pub struct Compiler<'c> {
     scanner: Scanner<'c>,
     parser: Parser<'c>,
     compiling_chunk: Option<Chunk>,
+    heap: &'c mut Heap,
 }
 
 pub struct Parser<'p> {
@@ -53,7 +55,7 @@ pub struct ParseRule<'pr> {
 pub type ParseFn<'c> = Option<fn(&mut Compiler<'c>)>;
 
 impl<'c> Compiler<'c> {
-    pub fn new(source: &'c str) -> Self {
+    pub fn new(source: &'c str, heap: &'c mut Heap) -> Self {
         Compiler {
             scanner: Scanner::new(source),
             parser: Parser {
@@ -63,6 +65,7 @@ impl<'c> Compiler<'c> {
                 panic_mode: false,
             },
             compiling_chunk: None,
+            heap: heap,
         }
     }
     pub fn compile(&mut self) -> Result<Chunk, ()> {
@@ -145,7 +148,7 @@ impl<'c> Compiler<'c> {
     fn end_compiler(&mut self) {
         self.emit_return();
         if cfg!(feature = "debug_print_code") && !self.parser.had_error {
-            disassemble_chunk(self.compiling_chunk.as_ref().unwrap(), "code");
+            disassemble_chunk(&self.heap, self.compiling_chunk.as_ref().unwrap(), "code");
         }
     }
 
@@ -212,6 +215,11 @@ impl<'c> Compiler<'c> {
 
         // Generate code to load that value
         self.emit_constant(Value::Number(number));
+    }
+    fn string(&mut self) {
+        let obj_handle = self.heap.copy_string(self.parser.previous.lexeme);
+        let value = Value::Object(obj_handle);
+        self.emit_constant(value);
     }
 
     fn parse_precedence(&mut self, precedence: Precedence) {
@@ -362,7 +370,7 @@ impl<'c> Compiler<'c> {
             TokenType::Less =>         rule!(None,     binary, Comparison),
             TokenType::LessEqual =>    rule!(None,     binary, Comparison),
             TokenType::Identifier =>   rule!(None,     None,   None),
-            TokenType::String =>       rule!(None,     None,   None),
+            TokenType::String =>       rule!(string,   None,   None),
             TokenType::Number =>       rule!(number,   None,   None),
             TokenType::And =>          rule!(None,     None,   None),
             TokenType::Class =>        rule!(None,     None,   None),

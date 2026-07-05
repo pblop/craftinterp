@@ -1,14 +1,17 @@
-use crate::chunk::{Chunk, OpCode};
+use crate::{
+    chunk::{Chunk, OpCode},
+    object::Heap,
+};
 
-pub fn disassemble_chunk(chunk: &Chunk, name: &str) {
+pub fn disassemble_chunk(heap: &Heap, chunk: &Chunk, name: &str) {
     println!("== {} ==", name);
     let mut offset = 0;
     while offset < chunk.code.len() {
-        offset = disassemble_instruction(chunk, offset);
+        offset = disassemble_instruction(heap, chunk, offset);
     }
 }
 
-pub fn disassemble_instruction(chunk: &Chunk, offset: usize) -> usize {
+pub fn disassemble_instruction(heap: &Heap, chunk: &Chunk, offset: usize) -> usize {
     print!("{:04} ", offset);
     if offset > 0 && chunk.lines[offset] == chunk.lines[offset - 1] {
         print!("   | ");
@@ -19,7 +22,7 @@ pub fn disassemble_instruction(chunk: &Chunk, offset: usize) -> usize {
     let instruction: u8 = chunk.code[offset];
     match instruction.try_into() {
         Ok(OpCode::Return) => simple_instruction("OP_RETURN", offset),
-        Ok(OpCode::Constant) => constant_instruction("OP_CONSTANT", chunk, offset),
+        Ok(OpCode::Constant) => constant_instruction("OP_CONSTANT", heap, chunk, offset),
         Ok(OpCode::Negate) => simple_instruction("OP_NEGATE", offset),
         Ok(OpCode::Nil) => simple_instruction("OP_NIL", offset),
         Ok(OpCode::True) => simple_instruction("OP_TRUE", offset),
@@ -43,11 +46,13 @@ fn simple_instruction(name: &str, offset: usize) -> usize {
     println!("{}", name);
     offset + 1
 }
-fn constant_instruction(name: &str, chunk: &Chunk, offset: usize) -> usize {
+fn constant_instruction(name: &str, heap: &Heap, chunk: &Chunk, offset: usize) -> usize {
     let constant_idx = chunk.code[offset + 1];
     println!(
         "{:<16} {:4} {}",
-        name, constant_idx, chunk.constants[constant_idx as usize]
+        name,
+        constant_idx,
+        heap.display(&chunk.constants[constant_idx as usize])
     );
     offset + 2
 }
