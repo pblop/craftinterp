@@ -123,7 +123,8 @@ impl VM {
                 Ok(OpCode::Equal) => {
                     let b = self.value_stack.pop().unwrap();
                     let a = self.value_stack.pop().unwrap();
-                    self.value_stack.push(Value::Bool(a == b));
+                    let equal = self.heap.values_equal(&a, &b);
+                    self.value_stack.push(Value::Bool(equal));
                 }
                 Ok(OpCode::Greater) => {
                     binary_op!(self, Value::Bool, >)

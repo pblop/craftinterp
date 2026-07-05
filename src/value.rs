@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::object::{Heap, ObjHandle};
+use crate::object::{Heap, ObjHandle, Object};
 
 pub type NumberType = f64;
 
@@ -10,6 +10,20 @@ pub enum Value {
     Number(NumberType),
     Object(ObjHandle),
     Nil,
+}
+
+impl Heap {
+    pub fn values_equal(&self, a: &Value, b: &Value) -> bool {
+        match (a, b) {
+            // For objects we deep-compare (Object implements PartialEq which
+            // compares contents).
+            (Value::Object(ah), Value::Object(bh)) => self.get(*ah) == self.get(*bh),
+
+            // For the rest, we leave it up to PartialEq which is strict pointer
+            // equality.
+            (_, _) => a == b,
+        }
+    }
 }
 
 impl Value {
