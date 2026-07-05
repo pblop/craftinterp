@@ -3,7 +3,7 @@ use crate::debug;
 use crate::{
     chunk::{Chunk, OpCode},
     compiler::Compiler,
-    object::Heap,
+    object::{Heap, Object},
     value::Value,
 };
 
@@ -67,6 +67,31 @@ impl VM {
     fn peek(&self, distance: usize) -> &Value {
         // bounds check performed by vec automatically.
         &self.value_stack[self.value_stack.len() - 1 - distance]
+    }
+    fn is_falsy(&self, value: &Value) -> bool {
+        match value {
+            Value::Bool(b) => !*b,
+            Value::Nil => false,
+            // This diverges from lox (where all numbers are truthy).
+            Value::Number(n) => *n == 0.0,
+            _ => true,
+        }
+    }
+    fn concatenate(&mut self) {
+        let b_value = self.value_stack.pop().unwrap();
+        let a_value = self.value_stack.pop().unwrap();
+
+        let a_str = self.heap.get(a_value.as_object_handle().unwrap());
+        let b_str = self.heap.get(b_value.as_object_handle().unwrap());
+
+        match (a_str, b_str) {
+            (Object::String(a), Object::String(b)) => {
+                let result_str = String::new() + a + b;
+                let result = self.heap.take_string(result_str);
+                self.value_stack.push(Value::Object(result));
+            }
+            _ => unreachable!(),
+        }
     }
     fn run(&mut self) -> InterpretResult {
         macro_rules! read_byte {
@@ -151,9 +176,25 @@ impl VM {
                         return InterpretResult::RuntimeError;
                     }
                 },
-                Ok(OpCode::Add) => {
-                    binary_op!(self, Value::Number, +);
-                }
+                Ok(OpCode::Add) => match (self.peek(0), self.peek(1)) {
+                    (Value::Object(a), Value::Object(b)) => {
+                        if self.heap.is_string(*a) && self.heap.is_string(*b) {
+                            self.concatenate()
+                        }
+                    }
+                    (Value::Number(_), Value::Number(_)) => {
+                        let b_val = self.value_stack.pop().unwrap();
+                        let a_val = self.value_stack.pop().unwrap();
+
+                        let a = a_val.as_number().unwrap();
+                        let b = b_val.as_number().unwrap();
+                        self.value_stack.push(Value::Number(a + b));
+                    }
+                    _ => {
+                        runtime_error!(self, "Operands must be two numbers or two strings");
+                        return InterpretResult::RuntimeError;
+                    }
+                },
                 Ok(OpCode::Subtract) => {
                     binary_op!(self, Value::Number, -);
                 }
@@ -165,7 +206,7 @@ impl VM {
                 }
                 Ok(OpCode::Not) => {
                     let value = self.value_stack.pop().unwrap();
-                    self.value_stack.push(Value::Bool(value.is_falsy()));
+                    self.value_stack.push(Value::Bool(self.is_falsy(&value)));
                 }
                 Err(_) => {
                     runtime_error!(self, "Unknown opcode {}", raw_opcode);

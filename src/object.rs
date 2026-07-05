@@ -29,6 +29,13 @@ impl Heap {
     pub fn take_string(&mut self, string: String) -> ObjHandle {
         self.alloc(Object::String(string))
     }
+
+    pub fn is_string(&self, handle: ObjHandle) -> bool {
+        match self.get(handle) {
+            Object::String(_) => true,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

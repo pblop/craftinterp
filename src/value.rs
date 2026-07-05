@@ -42,13 +42,10 @@ impl Value {
             _ => None,
         }
     }
-    pub fn is_falsy(&self) -> bool {
+    pub fn as_object_handle(&self) -> Option<ObjHandle> {
         match self {
-            Value::Bool(b) => *b,
-            Value::Nil => false,
-            // This diverges from lox (where all numbers are truthy).
-            Value::Number(n) => *n == 0.0,
-            _ => true,
+            Value::Object(h) => Some(*h),
+            _ => None,
         }
     }
 }
