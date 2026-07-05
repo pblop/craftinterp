@@ -217,7 +217,9 @@ impl<'c> Compiler<'c> {
         self.emit_constant(Value::Number(number));
     }
     fn string(&mut self) {
-        let obj_handle = self.heap.copy_string(self.parser.previous.lexeme);
+        // Remove the quotes from the lexeme
+        let actual_string = &self.parser.previous.lexeme[1..self.parser.previous.lexeme.len() - 1];
+        let obj_handle = self.heap.copy_string(actual_string);
         let value = Value::Object(obj_handle);
         self.emit_constant(value);
     }
