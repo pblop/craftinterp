@@ -171,34 +171,6 @@ impl<'c> Compiler<'c> {
             _ => unreachable!("Wrong binary operator reached"),
         }
     }
-    fn literal(&mut self) {
-        match self.parser.previous.token_type {
-            TokenType::False => self.emit_byte(OpCode::False.into()),
-            TokenType::Nil => self.emit_byte(OpCode::Nil.into()),
-            TokenType::True => self.emit_byte(OpCode::True.into()),
-            _ => unreachable!(),
-        }
-    }
-    /// Handle expressions grouped within parentheses: `(expression)`
-    fn grouping(&mut self) {
-        // Assume the initial ( has already been consumed.
-        // Call back into expression() to compile the expression between the
-        // parentheses.
-        self.expression();
-        // Then parse the closing ).
-        self.consume(TokenType::RightParen, "Expect ')' after expression.");
-    }
-    fn number(&mut self) {
-        // Assume the token for the number literal has been consumed and is
-        // stored in previous.
-        let string = self.parser.previous.lexeme;
-        let number = string
-            .parse::<NumberType>()
-            .expect("Wrong number token while parsing.");
-
-        // Generate code to load that value
-        self.emit_constant(Value::Number(number));
-    }
     fn unary(&mut self) {
         let operator_type = self.parser.previous.token_type.clone();
 
@@ -212,6 +184,34 @@ impl<'c> Compiler<'c> {
             TokenType::Bang => self.emit_byte(OpCode::Not.into()),
             _ => {}
         }
+    }
+    /// Handle expressions grouped within parentheses: `(expression)`
+    fn grouping(&mut self) {
+        // Assume the initial ( has already been consumed.
+        // Call back into expression() to compile the expression between the
+        // parentheses.
+        self.expression();
+        // Then parse the closing ).
+        self.consume(TokenType::RightParen, "Expect ')' after expression.");
+    }
+    fn literal(&mut self) {
+        match self.parser.previous.token_type {
+            TokenType::False => self.emit_byte(OpCode::False.into()),
+            TokenType::Nil => self.emit_byte(OpCode::Nil.into()),
+            TokenType::True => self.emit_byte(OpCode::True.into()),
+            _ => unreachable!(),
+        }
+    }
+    fn number(&mut self) {
+        // Assume the token for the number literal has been consumed and is
+        // stored in previous.
+        let string = self.parser.previous.lexeme;
+        let number = string
+            .parse::<NumberType>()
+            .expect("Wrong number token while parsing.");
+
+        // Generate code to load that value
+        self.emit_constant(Value::Number(number));
     }
 
     fn parse_precedence(&mut self, precedence: Precedence) {
