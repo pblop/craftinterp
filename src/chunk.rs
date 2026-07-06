@@ -21,6 +21,7 @@ crate::back_to_enum! {
         Print,
         Pop,
         DefineGlobal,
+        GetGlobal,
     }
 }
 

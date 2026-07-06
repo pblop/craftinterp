@@ -237,6 +237,13 @@ impl<'c> Compiler<'c> {
         let value = Value::Object(obj_handle);
         self.emit_constant(value);
     }
+    fn variable(&mut self) {
+        self.named_variable(self.parser.previous.lexeme)
+    }
+    fn named_variable(&mut self, name: &str) {
+        let arg = self.identifier_constant(name);
+        self.emit_bytes(OpCode::GetGlobal.into(), arg);
+    }
 
     fn parse_precedence(&mut self, precedence: Precedence) {
         self.advance();
@@ -474,7 +481,7 @@ impl<'c> Compiler<'c> {
             TokenType::GreaterEqual => rule!(None,     binary, Comparison),
             TokenType::Less =>         rule!(None,     binary, Comparison),
             TokenType::LessEqual =>    rule!(None,     binary, Comparison),
-            TokenType::Identifier =>   rule!(None,     None,   None),
+            TokenType::Identifier =>   rule!(variable, None,   None),
             TokenType::String =>       rule!(string,   None,   None),
             TokenType::Number =>       rule!(number,   None,   None),
             TokenType::And =>          rule!(None,     None,   None),
