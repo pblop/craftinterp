@@ -71,8 +71,11 @@ impl<'c> Compiler<'c> {
     pub fn compile(&mut self) -> Result<Chunk, ()> {
         self.compiling_chunk = Some(Chunk::new());
         self.advance();
-        self.expression();
-        self.consume(TokenType::Eof, "Expect end of expression.");
+
+        while !self.r#match(TokenType::Eof) {
+            self.declaration();
+        }
+
         self.end_compiler();
 
         // clox returns true if everything went well, false if there was an
@@ -114,6 +117,17 @@ impl<'c> Compiler<'c> {
         }
 
         self.error_at_current(message);
+    }
+    fn check(&mut self, token_type: TokenType) -> bool {
+        self.parser.current.token_type == token_type
+    }
+    fn r#match(&mut self, token_type: TokenType) -> bool {
+        if self.check(token_type) {
+            self.advance();
+            true
+        } else {
+            false
+        }
     }
 
     fn emit_byte(&mut self, byte: u8) {
@@ -278,6 +292,20 @@ impl<'c> Compiler<'c> {
 
     fn expression(&mut self) {
         self.parse_precedence(Precedence::Assignment);
+    }
+    fn declaration(&mut self) {
+        self.statement();
+    }
+    fn statement(&mut self) {
+        if self.r#match(TokenType::Print) {
+            self.print_statement();
+        }
+    }
+
+    fn print_statement(&mut self) {
+        self.expression();
+        self.consume(TokenType::Semicolon, "Expect ';' after value.");
+        self.emit_byte(OpCode::Print.into());
     }
 
     /// Report an error at the location of the current token.

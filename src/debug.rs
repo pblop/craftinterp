@@ -35,6 +35,7 @@ pub fn disassemble_instruction(heap: &Heap, chunk: &Chunk, offset: usize) -> usi
         Ok(OpCode::Multiply) => simple_instruction("OP_MULTIPLY", offset),
         Ok(OpCode::Divide) => simple_instruction("OP_DIVIDE", offset),
         Ok(OpCode::Not) => simple_instruction("OP_NOT", offset),
+        Ok(OpCode::Print) => simple_instruction("OP_PRINT", offset),
         Err(_) => {
             println!("Unknown opcode {}", instruction);
             offset + 1

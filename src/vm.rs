@@ -134,8 +134,7 @@ impl VM {
             let raw_opcode = read_byte!(self, chunk);
             match raw_opcode.try_into() {
                 Ok(OpCode::Return) => {
-                    self.value_stack.pop();
-                    println!();
+                    // Just exit the interpreter
                     return InterpretResult::Ok;
                 }
                 Ok(OpCode::Constant) => {
@@ -207,6 +206,10 @@ impl VM {
                 Ok(OpCode::Not) => {
                     let value = self.value_stack.pop().unwrap();
                     self.value_stack.push(Value::Bool(self.is_falsy(&value)));
+                }
+                Ok(OpCode::Print) => {
+                    let value = self.value_stack.pop().unwrap();
+                    println!("{}", self.heap.display(&value));
                 }
                 Err(_) => {
                     runtime_error!(self, "Unknown opcode {}", raw_opcode);

@@ -18,6 +18,7 @@ crate::back_to_enum! {
         Multiply,
         Divide,
         Not,
+        Print,
     }
 }
 
