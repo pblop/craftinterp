@@ -299,6 +299,8 @@ impl<'c> Compiler<'c> {
     fn statement(&mut self) {
         if self.r#match(TokenType::Print) {
             self.print_statement();
+        } else {
+            self.expression_statement();
         }
     }
 
@@ -306,6 +308,11 @@ impl<'c> Compiler<'c> {
         self.expression();
         self.consume(TokenType::Semicolon, "Expect ';' after value.");
         self.emit_byte(OpCode::Print.into());
+    }
+    fn expression_statement(&mut self) {
+        self.expression();
+        self.consume(TokenType::Semicolon, "Expect ';' after value.");
+        self.emit_byte(OpCode::Pop.into());
     }
 
     /// Report an error at the location of the current token.

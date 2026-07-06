@@ -19,6 +19,7 @@ crate::back_to_enum! {
         Divide,
         Not,
         Print,
+        Pop,
     }
 }
 

@@ -211,6 +211,9 @@ impl VM {
                     let value = self.value_stack.pop().unwrap();
                     println!("{}", self.heap.display(&value));
                 }
+                Ok(OpCode::Pop) => {
+                    self.value_stack.pop();
+                }
                 Err(_) => {
                     runtime_error!(self, "Unknown opcode {}", raw_opcode);
                     return InterpretResult::RuntimeError;
