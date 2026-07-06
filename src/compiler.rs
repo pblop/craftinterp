@@ -289,12 +289,30 @@ impl<'c> Compiler<'c> {
             }
         }
     }
+    fn parse_variable(&mut self, error_message: &str) -> u8 {
+        self.consume(TokenType::Identifier, error_message);
+        self.identifier_constant(self.parser.previous.lexeme)
+    }
+    fn define_variable(&mut self, global: u8) {
+        self.emit_bytes(OpCode::DefineGlobal.to_u8(), global);
+    }
+    // In clox, we pass the token, but here calling this with a token would have
+    // both a mutable (&mut self) and an immutable (the token) borrow. So we just
+    // pass the name directly "y santas pascuas."
+    fn identifier_constant(&mut self, name: &str) -> u8 {
+        let value = Value::Object(self.heap.copy_string(name));
+        self.make_constant(value)
+    }
 
     fn expression(&mut self) {
         self.parse_precedence(Precedence::Assignment);
     }
     fn declaration(&mut self) {
-        self.statement();
+        if self.r#match(TokenType::Var) {
+            self.var_declaration();
+        } else {
+            self.statement();
+        }
 
         if self.parser.panic_mode {
             self.synchronize();
@@ -306,6 +324,19 @@ impl<'c> Compiler<'c> {
         } else {
             self.expression_statement();
         }
+    }
+
+    fn var_declaration(&mut self) {
+        let global = self.parse_variable("Expect variable name.");
+
+        if self.r#match(TokenType::Equal) {
+            self.expression();
+        } else {
+            self.emit_byte(OpCode::Nil.to_u8());
+        }
+
+        self.consume(TokenType::Semicolon, "Expect ';' after variable declaration.");
+        self.define_variable(global);
     }
 
     fn print_statement(&mut self) {

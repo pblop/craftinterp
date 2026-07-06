@@ -108,6 +108,15 @@ impl VM {
                 $chunk.constants[byte as usize]
             }};
         }
+        macro_rules! read_string {
+            ($vm:expr, $chunk:expr) => {{
+                let obj = $vm.heap.get_value(&read_constant!($vm, $chunk)).unwrap();
+                match obj {
+                    Object::String(s) => s,
+                    _ => panic!("Tried to read string but the value on the stack was not a string!")
+                }
+            }};
+        }
         macro_rules! binary_op {
             ($vm:expr, $valueType:expr, $op:tt) => {{
                 if !$vm.peek(0).is_number() || !$vm.peek(1).is_number() {
@@ -212,6 +221,11 @@ impl VM {
                     println!("{}", self.heap.display(&value));
                 }
                 Ok(OpCode::Pop) => {
+                    self.value_stack.pop();
+                }
+                Ok(OpCode::DefineGlobal) => {
+                    let name = read_string!(self, chunk);
+                    self.heap.globals.insert(name.clone(), *self.peek(0));
                     self.value_stack.pop();
                 }
                 Err(_) => {

@@ -15,6 +15,8 @@ pub struct Heap {
     // string). If there was a way of having the HashSet look in the objects
     // vector for the strings, that could also be an option to use a HashSet.
     strings: HashMap<String, ObjHandle>,
+
+    pub globals: HashMap<String, Value>,
 }
 
 impl Heap {
@@ -22,6 +24,7 @@ impl Heap {
         Heap {
             objects: Vec::new(),
             strings: HashMap::new(),
+            globals: HashMap::new(),
         }
     }
     pub fn alloc(&mut self, object: Object) -> ObjHandle {
@@ -30,6 +33,12 @@ impl Heap {
     }
     pub fn get(&self, handle: ObjHandle) -> &Object {
         &self.objects[handle.0]
+    }
+    pub fn get_value(&self, value: &Value) -> Option<&Object> {
+        match value {
+            Value::Object(h) => Some(self.get(*h)),
+            _ => None
+        }
     }
 
     // String functions

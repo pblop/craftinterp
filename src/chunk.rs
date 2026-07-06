@@ -20,6 +20,7 @@ crate::back_to_enum! {
         Not,
         Print,
         Pop,
+        DefineGlobal,
     }
 }
 
