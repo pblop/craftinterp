@@ -295,6 +295,10 @@ impl<'c> Compiler<'c> {
     }
     fn declaration(&mut self) {
         self.statement();
+
+        if self.parser.panic_mode {
+            self.synchronize();
+        }
     }
     fn statement(&mut self) {
         if self.r#match(TokenType::Print) {
@@ -313,6 +317,39 @@ impl<'c> Compiler<'c> {
         self.expression();
         self.consume(TokenType::Semicolon, "Expect ';' after value.");
         self.emit_byte(OpCode::Pop.into());
+    }
+
+    /// Skip tokens until the next statement boundary, everything is wrong
+    /// until then.
+    fn synchronize(&mut self) {
+        self.parser.panic_mode = false;
+
+        while self.parser.current.token_type != TokenType::Eof {
+            // If the previous token was a semicolon that was the statement
+            // boundary. We don't want to keep this token, so we exit once
+            // we've consumed it.
+            if self.parser.previous.token_type == TokenType::Semicolon {
+                return;
+            }
+            // Or also if the next token is in the following list. We want to
+            // keep these tokens, so we exit if the current one is in the list
+            // (before consuming it).
+            match self.parser.current.token_type {
+                TokenType::Class
+                | TokenType::Fun
+                | TokenType::Var
+                | TokenType::For
+                | TokenType::If
+                | TokenType::While
+                | TokenType::Print
+                | TokenType::Return => return,
+                _ => {}
+            }
+
+            // If not, keep eating tokens until we hit any of the previous
+            // conditions.
+            self.advance();
+        }
     }
 
     /// Report an error at the location of the current token.
