@@ -52,7 +52,10 @@ pub struct ParseRule<'pr> {
     infix: ParseFn<'pr>,
     precedence: Precedence,
 }
-pub type ParseFn<'c> = Option<fn(&mut Compiler<'c>)>;
+// Infix doesn't need the can_assign bool, but we pass it to both prefix and infix functions for
+// the possible future in which we need it (for now, only variable() requires it, which is a prefix
+// function).
+pub type ParseFn<'c> = Option<fn(&mut Compiler<'c>, can_assign: bool)>;
 
 impl<'c> Compiler<'c> {
     pub fn new(source: &'c str, heap: &'c mut Heap) -> Self {
@@ -166,7 +169,7 @@ impl<'c> Compiler<'c> {
         }
     }
 
-    fn binary(&mut self) {
+    fn binary(&mut self, _: bool) {
         let operator_type = self.parser.previous.token_type.clone();
 
         let rule = Self::get_rule(&operator_type);
@@ -188,7 +191,7 @@ impl<'c> Compiler<'c> {
             _ => unreachable!("Wrong binary operator reached"),
         }
     }
-    fn unary(&mut self) {
+    fn unary(&mut self, _: bool) {
         let operator_type = self.parser.previous.token_type.clone();
 
         // Compile the operand.
@@ -203,7 +206,7 @@ impl<'c> Compiler<'c> {
         }
     }
     /// Handle expressions grouped within parentheses: `(expression)`
-    fn grouping(&mut self) {
+    fn grouping(&mut self, _: bool) {
         // Assume the initial ( has already been consumed.
         // Call back into expression() to compile the expression between the
         // parentheses.
@@ -211,7 +214,7 @@ impl<'c> Compiler<'c> {
         // Then parse the closing ).
         self.consume(TokenType::RightParen, "Expect ')' after expression.");
     }
-    fn literal(&mut self) {
+    fn literal(&mut self, _: bool) {
         match self.parser.previous.token_type {
             TokenType::False => self.emit_byte(OpCode::False.into()),
             TokenType::Nil => self.emit_byte(OpCode::Nil.into()),
@@ -219,7 +222,7 @@ impl<'c> Compiler<'c> {
             _ => unreachable!(),
         }
     }
-    fn number(&mut self) {
+    fn number(&mut self, _: bool) {
         // Assume the token for the number literal has been consumed and is
         // stored in previous.
         let string = self.parser.previous.lexeme;
@@ -230,23 +233,36 @@ impl<'c> Compiler<'c> {
         // Generate code to load that value
         self.emit_constant(Value::Number(number));
     }
-    fn string(&mut self) {
+    fn string(&mut self, _: bool) {
         // Remove the quotes from the lexeme
         let actual_string = &self.parser.previous.lexeme[1..self.parser.previous.lexeme.len() - 1];
         let obj_handle = self.heap.copy_string(actual_string);
         let value = Value::Object(obj_handle);
         self.emit_constant(value);
     }
-    fn variable(&mut self) {
+    fn variable(&mut self, _: bool) {
         self.named_variable(self.parser.previous.lexeme)
     }
     fn named_variable(&mut self, name: &str) {
         let arg = self.identifier_constant(name);
-        self.emit_bytes(OpCode::GetGlobal.into(), arg);
+
+        if self.r#match(TokenType::Equal) {
+            self.expression();
+            self.emit_bytes(OpCode::SetGlobal.into(), arg);
+        } else {
+            self.emit_bytes(OpCode::GetGlobal.into(), arg);
+        }
     }
 
     fn parse_precedence(&mut self, precedence: Precedence) {
         self.advance();
+
+        // can_assign allows us to prevent variable() from making an assignment when we're
+        // going up the precedence stack (when parse_precedence starts parsing higher and
+        // higher precedences). We only allow assignment when we're at a level <=
+        // Assignment. That fixes the parsing of "a * b = c + d;", which, without this,
+        // would be parsed as "a * (b = c) + d;", to be "(a * b) = (c + d)"
+        let can_assign = precedence <= Precedence::Assignment;
 
         // First, we concern ourselves with the token we just parsed.
         // "The first token is _always_ part of some kind of prefix expression,
@@ -254,13 +270,13 @@ impl<'c> Compiler<'c> {
         let previous_rule = Self::get_rule(&self.parser.previous.token_type);
         match previous_rule.prefix {
             Some(prefix_rule) => {
-                prefix_rule(self);
+                prefix_rule(self, can_assign);
             }
             None => {
                 self.error("Expect expression.");
                 return;
             }
-        }
+        };
 
         // "After parsing that, which may consume one or more tokens, the prefix
         // expression is done."" We turn to the next token (current).
@@ -284,7 +300,7 @@ impl<'c> Compiler<'c> {
                     // back to parsePrecedence()." We then loop again and again,
                     // going through every infix operator until we hit a
                     // non-infix operator, or an operator with too low precedence.
-                    infix_rule(self);
+                    infix_rule(self, can_assign);
                 }
                 None => {
                     unreachable!(
@@ -294,6 +310,10 @@ impl<'c> Compiler<'c> {
                     );
                 }
             }
+        }
+
+        if can_assign && self.r#match(TokenType::Equal) {
+            self.error("Invalid assignment target.");
         }
     }
     fn parse_variable(&mut self, error_message: &str) -> u8 {
