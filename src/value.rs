@@ -14,15 +14,9 @@ pub enum Value {
 
 impl Heap {
     pub fn values_equal(&self, a: &Value, b: &Value) -> bool {
-        match (a, b) {
-            // For objects we deep-compare (Object implements PartialEq which
-            // compares contents).
-            (Value::Object(ah), Value::Object(bh)) => self.get(*ah) == self.get(*bh),
-
-            // For the rest, we leave it up to PartialEq which is strict pointer
-            // equality.
-            (_, _) => a == b,
-        }
+        // After string interning, values are equal when their contents and type
+        // are the same. No need for deep lookups.
+        a == b
     }
 }
 
