@@ -40,6 +40,8 @@ pub fn disassemble_instruction(heap: &Heap, chunk: &Chunk, offset: usize) -> usi
         Ok(OpCode::DefineGlobal) => simple_instruction("OP_DEFINE_GLOBAL", offset),
         Ok(OpCode::GetGlobal) => simple_instruction("OP_GET_GLOBAL", offset),
         Ok(OpCode::SetGlobal) => simple_instruction("OP_SET_GLOBAL", offset),
+        Ok(OpCode::GetLocal) => byte_instruction("OP_GET_LOCAL", chunk, offset),
+        Ok(OpCode::SetLocal) => byte_instruction("OP_SET_LOCAL", chunk, offset),
         Err(_) => {
             println!("Unknown opcode {}", instruction);
             offset + 1
@@ -59,5 +61,10 @@ fn constant_instruction(name: &str, heap: &Heap, chunk: &Chunk, offset: usize) -
         constant_idx,
         heap.display(&chunk.constants[constant_idx as usize])
     );
+    offset + 2
+}
+fn byte_instruction(name: &str, chunk: &Chunk, offset: usize) -> usize {
+    let slot = chunk.code[offset + 1];
+    println!("{:<16} {:4}", name, slot);
     offset + 2
 }

@@ -189,6 +189,15 @@ impl<'c> Compiler<'c> {
             self.locals.pop();
         }
     }
+    fn resolve_local(&self, name: &str) -> Option<usize>{
+        for i in (0..self.locals.len()).rev() {
+            let local = &self.locals[i];
+            if local.name.identifiers_equal_str(name) {
+                return Some(i);
+            }
+        }
+        None
+    }
 
     fn binary(&mut self, _: bool) {
         let operator_type = self.parser.previous.token_type.clone();
@@ -265,13 +274,28 @@ impl<'c> Compiler<'c> {
         self.named_variable(self.parser.previous.lexeme)
     }
     fn named_variable(&mut self, name: &str) {
-        let arg = self.identifier_constant(name);
+        let get_op: OpCode;
+        let set_op: OpCode;
+
+        let arg: u8 = match self.resolve_local(name) {
+            Some(x) => {
+                get_op = OpCode::GetLocal;
+                set_op = OpCode::SetLocal; 
+                x as u8 // NOTE: this may overflow, but it shouldn't (we ensure not too many local
+                        // vars on stack)
+            },
+            None => {
+                get_op = OpCode::GetGlobal;
+                set_op = OpCode::SetGlobal; 
+                self.identifier_constant(name)
+            }
+        };
 
         if self.r#match(TokenType::Equal) {
             self.expression();
-            self.emit_bytes(OpCode::SetGlobal.into(), arg);
+            self.emit_bytes(set_op.into(), arg);
         } else {
-            self.emit_bytes(OpCode::GetGlobal.into(), arg);
+            self.emit_bytes(get_op.into(), arg);
         }
     }
 

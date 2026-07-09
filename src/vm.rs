@@ -246,6 +246,17 @@ impl VM {
                     }
                     self.heap.globals.insert(name.clone(), *self.peek(0));
                 }
+                Ok(OpCode::GetLocal) => {
+                    let slot = read_byte!(self, chunk);
+                    self.value_stack.push(self.value_stack[slot as usize]);
+                }
+                Ok(OpCode::SetLocal) => {
+                    let slot = read_byte!(self, chunk);
+                    self.value_stack[slot as usize] = *self.peek(0);
+                    // We don't pop to leave the value on the top of the stack (the value of the
+                    // variable) be the same as the assignment we just did. Assignment is an
+                    // expression, and the value of an assignment is the assigned value.
+                }
                 Err(_) => {
                     runtime_error!(self, "Unknown opcode {}", raw_opcode);
                     return InterpretResult::RuntimeError;

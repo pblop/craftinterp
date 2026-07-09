@@ -23,6 +23,8 @@ crate::back_to_enum! {
         DefineGlobal,
         GetGlobal,
         SetGlobal,
+        GetLocal,
+        SetLocal,
     }
 }
 
