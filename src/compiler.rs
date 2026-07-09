@@ -12,6 +12,8 @@ pub struct Compiler<'c> {
     parser: Parser<'c>,
     compiling_chunk: Option<Chunk>,
     heap: &'c mut Heap,
+    locals: Vec<Local<'c>>,
+    scope_depth: usize
 }
 
 pub struct Parser<'p> {
@@ -19,6 +21,11 @@ pub struct Parser<'p> {
     previous: Token<'p>,
     had_error: bool,
     panic_mode: bool,
+}
+
+pub struct Local<'l> {
+    name: Token<'l>,
+    depth: usize
 }
 
 crate::back_to_enum! {
@@ -69,6 +76,8 @@ impl<'c> Compiler<'c> {
             },
             compiling_chunk: None,
             heap: heap,
+            locals: Vec::new(),
+            scope_depth: 0
         }
     }
     pub fn compile(&mut self) -> Result<Chunk, ()> {
@@ -167,6 +176,12 @@ impl<'c> Compiler<'c> {
         if cfg!(feature = "debug_print_code") && !self.parser.had_error {
             disassemble_chunk(&self.heap, self.compiling_chunk.as_ref().unwrap(), "code");
         }
+    }
+    fn begin_scope(&mut self) {
+        self.scope_depth += 1;
+    }
+    fn end_scope(&mut self) {
+        self.scope_depth -= 1;
     }
 
     fn binary(&mut self, _: bool) {
@@ -348,9 +363,21 @@ impl<'c> Compiler<'c> {
     fn statement(&mut self) {
         if self.r#match(TokenType::Print) {
             self.print_statement();
+        } else if self.r#match(TokenType::LeftBrace){
+            self.begin_scope();
+            self.block();
+            self.end_scope();
         } else {
             self.expression_statement();
         }
+    }
+    fn block(&mut self) {
+        // Parse declarations until we reach the closing brace (or end of file, in the case of a
+        // malformed program with a missing closing curly brace).
+        while !self.check(TokenType::RightBrace) && !self.check(TokenType::Eof) {
+            self.declaration();
+        }
+        self.consume(TokenType::RightBrace, "Expect '}' after block.");
     }
 
     fn var_declaration(&mut self) {
