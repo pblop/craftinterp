@@ -25,7 +25,9 @@ pub struct Parser<'p> {
 
 pub struct Local<'l> {
     name: Token<'l>,
-    depth: isize
+    // TODO: maybe optimize this? I guess option requires a whole another byte,
+    // but i don't need the whole usize for depth, at most 1 byte.
+    depth: Option<usize>
 }
 
 crate::back_to_enum! {
@@ -184,15 +186,18 @@ impl<'c> Compiler<'c> {
         self.scope_depth -= 1;
 
         // The scope is done, we need to clear out its variables from the locals list.
-        while self.locals.last().is_some_and(|l| l.depth > self.scope_depth as isize) {
+        while self.locals.last().is_some_and(|l| l.depth.is_some_and(|d| d > self.scope_depth)) {
             self.emit_byte(OpCode::Pop.into());
             self.locals.pop();
         }
     }
-    fn resolve_local(&self, name: &str) -> Option<usize>{
+    fn resolve_local(&mut self, name: &str) -> Option<usize>{
         for i in (0..self.locals.len()).rev() {
             let local = &self.locals[i];
             if local.name.identifiers_equal_str(name) {
+                if local.depth == None {
+                    self.error("Can't read local variable in its own initializer.");
+                }
                 return Some(i);
             }
         }
@@ -374,9 +379,16 @@ impl<'c> Compiler<'c> {
     fn define_variable(&mut self, global: u8) {
         // If we're defining a local variable, we don't actually need to _define_ anything, the
         // value on the stack _is_ the variable.
-        if self.scope_depth > 0 { return; }
+        if self.scope_depth > 0 { 
+            self.mark_initialized();
+            return; 
+        }
 
         self.emit_bytes(OpCode::DefineGlobal.to_u8(), global);
+    }
+    fn mark_initialized(&mut self) {
+        let last_local = self.locals.last_mut().unwrap();
+        last_local.depth = Some(self.scope_depth);
     }
     // In clox, we pass the token, but here calling this with a token would have
     // both a mutable (&mut self) and an immutable (the token) borrow. So we just
@@ -398,7 +410,8 @@ impl<'c> Compiler<'c> {
         // TODO: does this work for usize? it will never get under 0 right?
         for i in (0..self.locals.len()).rev() {
             let local = &self.locals[i];
-            if local.depth != -1 && local.depth < self.scope_depth as isize {
+            
+            if let Some(d) = local.depth && d < self.scope_depth {
                 break;
             }
 
@@ -415,7 +428,7 @@ impl<'c> Compiler<'c> {
         }
         self.locals.push(Local {
             name: name,
-            depth: self.scope_depth as isize
+            depth: None
         })
     }
 
