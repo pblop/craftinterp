@@ -74,6 +74,10 @@ impl<'t> Token<'t> {
             line: 0,
         }
     }
+
+    pub fn identifiers_equal(&self, other: &Self) -> bool{
+        self.lexeme == other.lexeme
+    }
 }
 
 macro_rules! two_char_token {

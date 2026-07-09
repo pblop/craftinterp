@@ -25,7 +25,7 @@ pub struct Parser<'p> {
 
 pub struct Local<'l> {
     name: Token<'l>,
-    depth: usize
+    depth: isize
 }
 
 crate::back_to_enum! {
@@ -182,6 +182,12 @@ impl<'c> Compiler<'c> {
     }
     fn end_scope(&mut self) {
         self.scope_depth -= 1;
+
+        // The scope is done, we need to clear out its variables from the locals list.
+        while self.locals.last().is_some_and(|l| l.depth > self.scope_depth as isize) {
+            self.emit_byte(OpCode::Pop.into());
+            self.locals.pop();
+        }
     }
 
     fn binary(&mut self, _: bool) {
@@ -333,9 +339,19 @@ impl<'c> Compiler<'c> {
     }
     fn parse_variable(&mut self, error_message: &str) -> u8 {
         self.consume(TokenType::Identifier, error_message);
+
+        self.declare_variable();
+        // No need to add the identifier to the constant table, as local
+        // variables are not looked up by name.
+        if self.scope_depth > 0 { return 0; }
+
         self.identifier_constant(self.parser.previous.lexeme)
     }
     fn define_variable(&mut self, global: u8) {
+        // If we're defining a local variable, we don't actually need to _define_ anything, the
+        // value on the stack _is_ the variable.
+        if self.scope_depth > 0 { return; }
+
         self.emit_bytes(OpCode::DefineGlobal.to_u8(), global);
     }
     // In clox, we pass the token, but here calling this with a token would have
@@ -344,6 +360,39 @@ impl<'c> Compiler<'c> {
     fn identifier_constant(&mut self, name: &str) -> u8 {
         let value = Value::Object(self.heap.copy_string(name));
         self.make_constant(value)
+    }
+    /// Record the existence of the variable in the compiler.
+    fn declare_variable(&mut self) {
+        // This only happens for local variables
+        if self.scope_depth == 0 { return; }
+        
+        let name = self.parser.previous.clone();
+        // Current scope is always at the end of the array (locals are appended at the end), so we
+        // just need to go from the end of the array backwards. If we reach the start of the array,
+        // or the end of the previous scope, we can be certain no locals exist with the current
+        // name for the current scope.
+        // TODO: does this work for usize? it will never get under 0 right?
+        for i in (0..self.locals.len()).rev() {
+            let local = &self.locals[i];
+            if local.depth != -1 && local.depth < self.scope_depth as isize {
+                break;
+            }
+
+            let id_equal = name.identifiers_equal(&local.name);
+            if id_equal {
+                self.error("Already a variable with this name in this scope.")
+            }
+        }
+        self.add_local(name);
+    }
+    fn add_local(&mut self, name: Token<'c>) {
+        if self.locals.len() > u8::MAX as usize {
+            self.error(format!("Too many local variables in function (max: {})", u8::MAX).as_str());
+        }
+        self.locals.push(Local {
+            name: name,
+            depth: self.scope_depth as isize
+        })
     }
 
     fn expression(&mut self) {
