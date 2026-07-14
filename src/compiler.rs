@@ -1,3 +1,5 @@
+use std::process::exit;
+
 use crate::{
     chunk::{Chunk, OpCode},
     compiler::Precedence::{Assignment, Equality, Primary},
@@ -513,6 +515,8 @@ impl<'c> Compiler<'c> {
     fn statement(&mut self) {
         if self.r#match(TokenType::Print) {
             self.print_statement();
+        } else if self.r#match(TokenType::For) {
+            self.for_statement();
         } else if self.r#match(TokenType::If) {
             self.if_statement();
         } else if self.r#match(TokenType::While) {
@@ -556,6 +560,68 @@ impl<'c> Compiler<'c> {
         self.expression();
         self.consume(TokenType::Semicolon, "Expect ';' after value.");
         self.emit_byte(OpCode::Pop);
+    }
+    fn for_statement(&mut self) {
+        self.begin_scope();
+        self.consume(TokenType::LeftParen, "Expect '(' after for.");
+
+        // This is the first part: either a variable declaration (var x = 123),
+        // an expression, or nothing.
+
+        if self.r#match(TokenType::Semicolon) {
+            // No initializer.
+        } else if self.r#match(TokenType::Var) {
+            self.var_declaration();
+        } else {
+            // Use expression statement because it also eats the semicolon
+            // and pops the result of the expression off the stack.
+            self.expression_statement();
+        }
+
+        // This is the second part, the condition expression
+
+        let mut loop_start = self.current_offset();
+        // If we don't have a semicolon here, we must have a condition expression.
+        let exit_jump = if !self.r#match(TokenType::Semicolon) {
+            self.expression();
+            self.consume(TokenType::Semicolon, "Expect ';' after loop condition.");
+
+            // Jump out of the loop if the condition is false.
+            let exit_jump = self.emit_jump(OpCode::JumpIfFalse);
+            self.emit_byte(OpCode::Pop); // Condition
+            Some(exit_jump)
+        } else {
+            None
+        };
+        self.consume(TokenType::Semicolon, "Expect second ';' in for.");
+        self.consume(TokenType::RightParen, "Expect ')' after for clauses.");
+
+        // This is the third part, the increment expression. 
+        // We jump over the increment, run the body, jump back up to the increment, run it, and
+        // then go to the next iteration.
+        if !self.r#match(TokenType::RightParen) {
+            let body_jump = self.emit_jump(OpCode::Jump);
+            let increment_start = self.current_offset();
+
+            self.expression();
+            self.emit_byte(OpCode::Pop);
+            self.consume(TokenType::RightParen, "Expect ')' after for clauses.");
+
+            self.emit_loop(loop_start);
+            loop_start = increment_start;
+            self.patch_jump(body_jump);
+        }
+
+        self.statement();
+        self.emit_loop(loop_start);
+
+        // Exit the loop if the condition is falsy.
+        if let Some(offset) = exit_jump {
+            self.patch_jump(offset);
+            self.emit_byte(OpCode::Pop); // Condition.
+        }
+
+        self.end_scope();
     }
     fn if_statement(&mut self) {
         self.consume(TokenType::LeftParen, "Expect '(' after if.");
