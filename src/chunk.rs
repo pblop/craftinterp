@@ -25,6 +25,7 @@ crate::back_to_enum! {
         SetGlobal,
         GetLocal,
         SetLocal,
+        JumpIfFalse,
     }
 }
 

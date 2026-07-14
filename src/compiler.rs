@@ -157,12 +157,32 @@ impl<'c> Compiler<'c> {
         self.emit_byte(byte1);
         self.emit_byte(byte2);
     }
+    fn emit_jump(&mut self, instruction: u8) -> usize {
+        self.emit_byte(instruction);
+        self.emit_byte(0xff);
+        self.emit_byte(0xff);
+        // Returns ...?
+        // -2 to adjust for the bytecode for the jump offset itself
+        self.compiling_chunk.as_ref().unwrap().code.len() - 2
+    }
     fn emit_return(&mut self) {
         self.emit_byte(OpCode::Return.into());
     }
     fn emit_constant(&mut self, value: Value) {
         let constant = self.make_constant(value);
         self.emit_bytes(OpCode::Constant.into(), constant);
+    }
+    fn patch_jump(&mut self, offset: usize) {
+        // -2 to adjust for the bytecode for the jump offset itself
+        let jump = self.compiling_chunk.as_ref().unwrap().code.len() - offset - 2;
+
+        if jump > u16::MAX as usize {
+            self.error("Too much code to jump over.");
+        }
+
+        let code = &mut self.compiling_chunk.as_mut().unwrap().code;
+        code[offset] = ((jump >> 8) & 0xff) as u8;
+        code[offset + 1] = (jump & 0xff) as u8;
     }
     fn make_constant(&mut self, value: Value) -> u8 {
         let constant = self.compiling_chunk.as_mut().unwrap().add_constant(value);
@@ -449,6 +469,8 @@ impl<'c> Compiler<'c> {
     fn statement(&mut self) {
         if self.r#match(TokenType::Print) {
             self.print_statement();
+        } else if self.r#match(TokenType::If) {
+            self.if_statement();
         } else if self.r#match(TokenType::LeftBrace){
             self.begin_scope();
             self.block();
@@ -488,6 +510,15 @@ impl<'c> Compiler<'c> {
         self.expression();
         self.consume(TokenType::Semicolon, "Expect ';' after value.");
         self.emit_byte(OpCode::Pop.into());
+    }
+    fn if_statement(&mut self) {
+        self.consume(TokenType::LeftParen, "Expect '(' after if.");
+        self.expression();
+        self.consume(TokenType::RightParen, "Expect ')' after if condition.");
+
+        let then_jump = self.emit_jump(OpCode::JumpIfFalse);
+        self.statement();
+        self.patch_jump(then_jump);
     }
 
     /// Skip tokens until the next statement boundary, everything is wrong

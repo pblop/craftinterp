@@ -101,6 +101,14 @@ impl VM {
                 byte
             }};
         }
+        macro_rules! read_short {
+            ($vm:expr, $chunk:expr) => {{
+                let hi = $chunk.code[$vm.ip-1];
+                let lo = $chunk.code[$vm.ip];
+                $vm.ip += 2;
+                hi << 8 | lo
+            }};
+        }
         macro_rules! read_constant {
             ($vm:expr, $chunk:expr) => {{
                 let byte = $chunk.code[$vm.ip];
@@ -256,6 +264,12 @@ impl VM {
                     // We don't pop to leave the value on the top of the stack (the value of the
                     // variable) be the same as the assignment we just did. Assignment is an
                     // expression, and the value of an assignment is the assigned value.
+                }
+                Ok(OpCode::JumpIfFalse) => {
+                    let offset = read_short!(self, chunk);
+                    if self.is_falsy(self.peek(0)) {
+                        self.ip += offset as usize;
+                    }
                 }
                 Err(_) => {
                     runtime_error!(self, "Unknown opcode {}", raw_opcode);
