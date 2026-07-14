@@ -43,6 +43,7 @@ pub fn disassemble_instruction(heap: &Heap, chunk: &Chunk, offset: usize) -> usi
         Ok(OpCode::GetLocal) => byte_instruction("OP_GET_LOCAL", chunk, offset),
         Ok(OpCode::SetLocal) => byte_instruction("OP_SET_LOCAL", chunk, offset),
         Ok(OpCode::JumpIfFalse) => jump_instruction("OP_JUMP_IF_FALSE", 1, chunk, offset),
+        Ok(OpCode::Jump) => jump_instruction("OP_JUMP", 1, chunk, offset),
         Err(_) => {
             println!("Unknown opcode {}", instruction);
             offset + 1

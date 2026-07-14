@@ -271,6 +271,10 @@ impl VM {
                         self.ip += offset as usize;
                     }
                 }
+                Ok(OpCode::Jump) => {
+                    let offset = read_short!(self, chunk);
+                    self.ip += offset as usize;
+                }
                 Err(_) => {
                     runtime_error!(self, "Unknown opcode {}", raw_opcode);
                     return InterpretResult::RuntimeError;

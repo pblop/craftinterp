@@ -517,8 +517,16 @@ impl<'c> Compiler<'c> {
         self.consume(TokenType::RightParen, "Expect ')' after if condition.");
 
         let then_jump = self.emit_jump(OpCode::JumpIfFalse.into());
+        self.emit_byte(OpCode::Pop.into());
         self.statement();
         self.patch_jump(then_jump);
+
+        self.emit_byte(OpCode::Pop.into());
+        let else_jump = self.emit_jump(OpCode::Jump.into());
+        if self.r#match(TokenType::Else) {
+            self.statement();
+        }
+        self.patch_jump(else_jump);
     }
 
     /// Skip tokens until the next statement boundary, everything is wrong
