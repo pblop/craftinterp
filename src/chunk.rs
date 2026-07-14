@@ -27,6 +27,7 @@ crate::back_to_enum! {
         SetLocal,
         JumpIfFalse,
         Jump,
+        Loop,
     }
 }
 

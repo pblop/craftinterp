@@ -105,6 +105,10 @@ impl<'c> Compiler<'c> {
         }
     }
 
+    fn current_offset(&self) -> usize {
+        self.compiling_chunk.as_ref().unwrap().code.iter().len()
+    }
+
     fn advance(&mut self) {
         // Stash the current token in previous. Replace current with placeholder
         // to prevent current from ever having unformed tokens.
@@ -157,13 +161,29 @@ impl<'c> Compiler<'c> {
         self.emit_byte(byte1);
         self.emit_byte(byte2);
     }
+    fn emit_short(&mut self, short: impl Into<u16>) {
+        let short_u16 = short.into();
+        let hi = ((short_u16 >> 8) & 0xff) as u8;
+        let lo = (short_u16 & 0xff) as u8;
+        self.emit_bytes(hi, lo);
+    }
     fn emit_jump(&mut self, instruction: impl Into<u8>) -> usize {
         self.emit_byte(instruction);
         self.emit_byte(0xff);
         self.emit_byte(0xff);
         // Returns ...?
         // -2 to adjust for the bytecode for the jump offset itself
-        self.compiling_chunk.as_ref().unwrap().code.len() - 2
+        self.current_offset() - 2
+    }
+    fn emit_loop(&mut self, loop_start: usize) {
+        self.emit_byte(OpCode::Loop);
+
+        let offset = self.current_offset() - loop_start + 2;
+        if offset > u16::MAX as usize {
+            self.error("Loop body too large.");
+        }
+
+        self.emit_short(offset as u16);
     }
     fn emit_return(&mut self) {
         self.emit_byte(OpCode::Return);
@@ -174,7 +194,7 @@ impl<'c> Compiler<'c> {
     }
     fn patch_jump(&mut self, offset: usize) {
         // -2 to adjust for the bytecode for the jump offset itself
-        let jump = self.compiling_chunk.as_ref().unwrap().code.len() - offset - 2;
+        let jump = self.current_offset() - offset - 2;
 
         if jump > u16::MAX as usize {
             self.error("Too much code to jump over.");
@@ -495,6 +515,8 @@ impl<'c> Compiler<'c> {
             self.print_statement();
         } else if self.r#match(TokenType::If) {
             self.if_statement();
+        } else if self.r#match(TokenType::While) {
+            self.while_statement();
         } else if self.r#match(TokenType::LeftBrace){
             self.begin_scope();
             self.block();
@@ -551,6 +573,20 @@ impl<'c> Compiler<'c> {
             self.statement();
         }
         self.patch_jump(else_jump);
+    }
+    fn while_statement(&mut self) {
+        let loop_start = self.current_offset();
+        self.consume(TokenType::LeftParen, "Expect '(' after while.");
+        self.expression();
+        self.consume(TokenType::RightParen, "Expect ')' after if condition.");
+
+        let exit_jump = self.emit_jump(OpCode::JumpIfFalse);
+        self.emit_byte(OpCode::Pop);
+        self.statement();
+        self.emit_loop(loop_start);
+
+        self.patch_jump(exit_jump);
+        self.emit_byte(OpCode::Pop);
     }
 
     /// Skip tokens until the next statement boundary, everything is wrong
