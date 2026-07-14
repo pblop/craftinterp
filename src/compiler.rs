@@ -516,7 +516,7 @@ impl<'c> Compiler<'c> {
         self.expression();
         self.consume(TokenType::RightParen, "Expect ')' after if condition.");
 
-        let then_jump = self.emit_jump(OpCode::JumpIfFalse);
+        let then_jump = self.emit_jump(OpCode::JumpIfFalse.into());
         self.statement();
         self.patch_jump(then_jump);
     }
