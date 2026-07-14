@@ -295,6 +295,29 @@ impl<'c> Compiler<'c> {
         let value = Value::Object(obj_handle);
         self.emit_constant(value);
     }
+    fn and(&mut self, _: bool) {
+        let end_jump = self.emit_jump(OpCode::JumpIfFalse);
+
+        self.emit_byte(OpCode::Pop);
+        self.parse_precedence(Precedence::And);
+        
+        self.patch_jump(end_jump);
+    }
+    fn or(&mut self, _: bool) {
+        // if the left side is true (current stack top), we short circuit and 
+        // jump to the second part of the expression.
+        // NOTE: this could be made shorter with a JumpIfTrue instruction.
+        let else_jump = self.emit_jump(OpCode::JumpIfFalse);
+        // otherwise, we jump to the end
+        let end_jump = self.emit_jump(OpCode::Jump);
+
+        self.patch_jump(else_jump);
+        self.emit_byte(OpCode::Pop);
+
+        self.parse_precedence(Precedence::Or);
+        self.patch_jump(end_jump);
+    }
+
     fn variable(&mut self, _: bool) {
         self.named_variable(self.parser.previous.lexeme)
     }
@@ -410,6 +433,7 @@ impl<'c> Compiler<'c> {
         let last_local = self.locals.last_mut().unwrap();
         last_local.depth = Some(self.scope_depth);
     }
+
     // In clox, we pass the token, but here calling this with a token would have
     // both a mutable (&mut self) and an immutable (the token) borrow. So we just
     // pass the name directly "y santas pascuas."
@@ -656,7 +680,7 @@ impl<'c> Compiler<'c> {
             TokenType::Identifier =>   rule!(variable, None,   None),
             TokenType::String =>       rule!(string,   None,   None),
             TokenType::Number =>       rule!(number,   None,   None),
-            TokenType::And =>          rule!(None,     None,   None),
+            TokenType::And =>          rule!(None,     and,    And),
             TokenType::Class =>        rule!(None,     None,   None),
             TokenType::Else =>         rule!(None,     None,   None),
             TokenType::False =>        rule!(literal,  None,   None),
@@ -664,7 +688,7 @@ impl<'c> Compiler<'c> {
             TokenType::Fun =>          rule!(None,     None,   None),
             TokenType::If =>           rule!(None,     None,   None),
             TokenType::Nil =>          rule!(literal,  None,   None),
-            TokenType::Or =>           rule!(None,     None,   None),
+            TokenType::Or =>           rule!(None,     or,     Or),
             TokenType::Print =>        rule!(None,     None,   None),
             TokenType::Return =>       rule!(None,     None,   None),
             TokenType::Super =>        rule!(None,     None,   None),
