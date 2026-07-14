@@ -144,20 +144,20 @@ impl<'c> Compiler<'c> {
         }
     }
 
-    fn emit_byte(&mut self, byte: u8) {
+    fn emit_byte(&mut self, byte: impl Into<u8>) {
         match &mut self.compiling_chunk {
             Some(chunk) => {
                 let previous_line = self.parser.previous.line;
-                chunk.write(byte, previous_line);
+                chunk.write(byte.into(), previous_line);
             }
             None => todo!(),
         }
     }
-    fn emit_bytes(&mut self, byte1: u8, byte2: u8) {
+    fn emit_bytes(&mut self, byte1: impl Into<u8>, byte2: impl Into<u8>) {
         self.emit_byte(byte1);
         self.emit_byte(byte2);
     }
-    fn emit_jump(&mut self, instruction: u8) -> usize {
+    fn emit_jump(&mut self, instruction: impl Into<u8>) -> usize {
         self.emit_byte(instruction);
         self.emit_byte(0xff);
         self.emit_byte(0xff);
@@ -166,11 +166,11 @@ impl<'c> Compiler<'c> {
         self.compiling_chunk.as_ref().unwrap().code.len() - 2
     }
     fn emit_return(&mut self) {
-        self.emit_byte(OpCode::Return.into());
+        self.emit_byte(OpCode::Return);
     }
     fn emit_constant(&mut self, value: Value) {
         let constant = self.make_constant(value);
-        self.emit_bytes(OpCode::Constant.into(), constant);
+        self.emit_bytes(OpCode::Constant, constant);
     }
     fn patch_jump(&mut self, offset: usize) {
         // -2 to adjust for the bytecode for the jump offset itself
@@ -207,7 +207,7 @@ impl<'c> Compiler<'c> {
 
         // The scope is done, we need to clear out its variables from the locals list.
         while self.locals.last().is_some_and(|l| l.depth.is_some_and(|d| d > self.scope_depth)) {
-            self.emit_byte(OpCode::Pop.into());
+            self.emit_byte(OpCode::Pop);
             self.locals.pop();
         }
     }
@@ -231,18 +231,18 @@ impl<'c> Compiler<'c> {
         self.parse_precedence(rule.precedence.next());
 
         match &operator_type {
-            TokenType::BangEqual => self.emit_bytes(OpCode::Equal.to_u8(), OpCode::Not.to_u8()),
-            TokenType::EqualEqual => self.emit_byte(OpCode::Equal.to_u8()),
-            TokenType::Greater => self.emit_byte(OpCode::Greater.to_u8()),
+            TokenType::BangEqual => self.emit_bytes(OpCode::Equal, OpCode::Not),
+            TokenType::EqualEqual => self.emit_byte(OpCode::Equal),
+            TokenType::Greater => self.emit_byte(OpCode::Greater),
             // a >= b is just !(a < b)
-            TokenType::GreaterEqual => self.emit_bytes(OpCode::Less.to_u8(), OpCode::Not.to_u8()),
-            TokenType::Less => self.emit_byte(OpCode::Less.to_u8()),
+            TokenType::GreaterEqual => self.emit_bytes(OpCode::Less, OpCode::Not),
+            TokenType::Less => self.emit_byte(OpCode::Less),
             // a <= b is just !(a > b)
-            TokenType::LessEqual => self.emit_bytes(OpCode::Greater.to_u8(), OpCode::Not.to_u8()),
-            TokenType::Plus => self.emit_byte(OpCode::Add.to_u8()),
-            TokenType::Minus => self.emit_byte(OpCode::Subtract.to_u8()),
-            TokenType::Star => self.emit_byte(OpCode::Multiply.to_u8()),
-            TokenType::Slash => self.emit_byte(OpCode::Divide.to_u8()),
+            TokenType::LessEqual => self.emit_bytes(OpCode::Greater, OpCode::Not),
+            TokenType::Plus => self.emit_byte(OpCode::Add),
+            TokenType::Minus => self.emit_byte(OpCode::Subtract),
+            TokenType::Star => self.emit_byte(OpCode::Multiply),
+            TokenType::Slash => self.emit_byte(OpCode::Divide),
             _ => unreachable!("Wrong binary operator reached"),
         }
     }
@@ -255,8 +255,8 @@ impl<'c> Compiler<'c> {
         // Emit the operator instruction (after the operand: push operand to
         // stack, pop the operand, operate, push the result).
         match operator_type {
-            TokenType::Minus => self.emit_byte(OpCode::Negate.into()),
-            TokenType::Bang => self.emit_byte(OpCode::Not.into()),
+            TokenType::Minus => self.emit_byte(OpCode::Negate),
+            TokenType::Bang => self.emit_byte(OpCode::Not),
             _ => {}
         }
     }
@@ -271,9 +271,9 @@ impl<'c> Compiler<'c> {
     }
     fn literal(&mut self, _: bool) {
         match self.parser.previous.token_type {
-            TokenType::False => self.emit_byte(OpCode::False.into()),
-            TokenType::Nil => self.emit_byte(OpCode::Nil.into()),
-            TokenType::True => self.emit_byte(OpCode::True.into()),
+            TokenType::False => self.emit_byte(OpCode::False),
+            TokenType::Nil => self.emit_byte(OpCode::Nil),
+            TokenType::True => self.emit_byte(OpCode::True),
             _ => unreachable!(),
         }
     }
@@ -318,9 +318,9 @@ impl<'c> Compiler<'c> {
 
         if self.r#match(TokenType::Equal) {
             self.expression();
-            self.emit_bytes(set_op.into(), arg);
+            self.emit_bytes(set_op, arg);
         } else {
-            self.emit_bytes(get_op.into(), arg);
+            self.emit_bytes(get_op, arg);
         }
     }
 
@@ -504,25 +504,25 @@ impl<'c> Compiler<'c> {
     fn print_statement(&mut self) {
         self.expression();
         self.consume(TokenType::Semicolon, "Expect ';' after value.");
-        self.emit_byte(OpCode::Print.into());
+        self.emit_byte(OpCode::Print);
     }
     fn expression_statement(&mut self) {
         self.expression();
         self.consume(TokenType::Semicolon, "Expect ';' after value.");
-        self.emit_byte(OpCode::Pop.into());
+        self.emit_byte(OpCode::Pop);
     }
     fn if_statement(&mut self) {
         self.consume(TokenType::LeftParen, "Expect '(' after if.");
         self.expression();
         self.consume(TokenType::RightParen, "Expect ')' after if condition.");
 
-        let then_jump = self.emit_jump(OpCode::JumpIfFalse.into());
-        self.emit_byte(OpCode::Pop.into());
+        let then_jump = self.emit_jump(OpCode::JumpIfFalse);
+        self.emit_byte(OpCode::Pop);
         self.statement();
         self.patch_jump(then_jump);
 
-        self.emit_byte(OpCode::Pop.into());
-        let else_jump = self.emit_jump(OpCode::Jump.into());
+        self.emit_byte(OpCode::Pop);
+        let else_jump = self.emit_jump(OpCode::Jump);
         if self.r#match(TokenType::Else) {
             self.statement();
         }
