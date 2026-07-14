@@ -56,11 +56,20 @@ fn simple_instruction(name: &str, offset: usize) -> usize {
 }
 fn constant_instruction(name: &str, heap: &Heap, chunk: &Chunk, offset: usize) -> usize {
     let constant_idx = chunk.code[offset + 1];
+
+    let constant_display: Box<dyn std::fmt::Display> = if (constant_idx as usize) < chunk.constants.len() {
+        Box::new(heap.display(&chunk.constants[constant_idx as usize]))
+    } else {
+        eprintln!("Failed to disassemble instruction {} at {}: constant idx is {}, but only {} \
+            constants in the chunk.", name, offset, constant_idx, chunk.constants.len());
+        Box::new("[ERROR]")
+    };
+
     println!(
         "{:<16} {:4} {}",
         name,
         constant_idx,
-        heap.display(&chunk.constants[constant_idx as usize])
+        constant_display
     );
     offset + 2
 }
