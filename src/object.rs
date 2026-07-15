@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::value::{Value, ValueDisplay};
+use crate::{chunk::Chunk, value::{Value, ValueDisplay}};
 
 // Arena-style heap for object values. The handle is just an index in the Heap.
 // Heap owns the Objs.
@@ -81,13 +81,10 @@ pub struct ObjHandle(usize);
 
 pub enum Object {
     String(String),
-}
-
-impl std::fmt::Display for Object {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Object::String(s) => write!(f, "\"{}\"", s),
-        }
+    Function {
+        arity: usize,
+        chunk: Chunk,
+        name: ObjHandle // TODO: must be string, but i don't know how to enforce that
     }
 }
 
@@ -96,6 +93,38 @@ impl Object {
         match self {
             Object::String(s) => Some(s.as_str()),
             _ => None,
+        }
+    }
+}
+
+// Some Object types require a heap to display, so this struct allows us to display them easily.
+// NOTE: this could be merged with ValueDisplay.
+pub struct ObjectDisplay<'a> {
+    object: &'a Object,
+    heap: &'a Heap,
+}
+impl std::fmt::Display for ObjectDisplay<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.object {
+            Object::String(s) => write!(f, "\"{}\"", s),
+            Object::Function { arity: _, chunk: __, name} => {
+                let string_obj = self.heap.get(*name);
+                match string_obj {
+                    Object::String(s) => write!(f, "<fn \"{}\">", s),
+                    _ => {
+                        eprintln!("Function has no valid string object.");
+                        write!(f, "<fn ??>")
+                    }
+                }
+            }
+        }
+    }
+}
+impl Heap {
+    pub fn display_object<'a>(&'a self, oh: ObjHandle) -> ObjectDisplay<'a> {
+        ObjectDisplay {
+            object: self.get(oh),
+            heap: self,
         }
     }
 }

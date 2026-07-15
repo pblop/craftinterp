@@ -56,8 +56,7 @@ impl std::fmt::Display for ValueDisplay<'_> {
             Value::Bool(b) => write!(f, "{}", b),
             Value::Number(n) => write!(f, "{}", n),
             Value::Object(oh) => {
-                let object = self.heap.get(*oh);
-                write!(f, "{}", object)
+                write!(f, "{}", self.heap.display_object(*oh))
             }
             Value::Nil => write!(f, "nil"),
         }
