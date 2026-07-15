@@ -12,7 +12,7 @@ use crate::{
 pub struct Compiler<'c> {
     scanner: Scanner<'c>,
     parser: Parser<'c>,
-    compiling_chunk: Option<Chunk>,
+    compiling_chunk: Chunk,
     heap: &'c mut Heap,
     locals: Vec<Local<'c>>,
     scope_depth: usize
@@ -78,14 +78,13 @@ impl<'c> Compiler<'c> {
                 had_error: false,
                 panic_mode: false,
             },
-            compiling_chunk: None,
+            compiling_chunk: Chunk::new(),
             heap: heap,
             locals: Vec::new(),
             scope_depth: 0
         }
     }
     pub fn compile(&mut self) -> Result<Chunk, ()> {
-        self.compiling_chunk = Some(Chunk::new());
         self.advance();
 
         while !self.r#match(TokenType::Eof) {
@@ -100,15 +99,19 @@ impl<'c> Compiler<'c> {
         if self.parser.had_error {
             Err(())
         } else {
-            Ok(self
-                .compiling_chunk
-                .take()
-                .expect("Expected created chunk to exist"))
+            let chunk = std::mem::replace(&mut self.compiling_chunk, Chunk::new());
+            Ok(chunk)
         }
     }
 
     fn current_offset(&self) -> usize {
-        self.compiling_chunk.as_ref().unwrap().code.iter().len()
+        self.chunk_ref().code.iter().len()
+    }
+    fn chunk_ref(&self) -> &Chunk {
+        &self.compiling_chunk
+    }
+    fn chunk_mut(&mut self) -> &mut Chunk {
+        &mut self.compiling_chunk
     }
 
     fn advance(&mut self) {
@@ -151,13 +154,8 @@ impl<'c> Compiler<'c> {
     }
 
     fn emit_byte(&mut self, byte: impl Into<u8>) {
-        match &mut self.compiling_chunk {
-            Some(chunk) => {
-                let previous_line = self.parser.previous.line;
-                chunk.write(byte.into(), previous_line);
-            }
-            None => todo!(),
-        }
+        let previous_line = self.parser.previous.line;
+        self.chunk_mut().write(byte.into(), previous_line);
     }
     fn emit_bytes(&mut self, byte1: impl Into<u8>, byte2: impl Into<u8>) {
         self.emit_byte(byte1);
@@ -202,12 +200,12 @@ impl<'c> Compiler<'c> {
             self.error("Too much code to jump over.");
         }
 
-        let code = &mut self.compiling_chunk.as_mut().unwrap().code;
+        let code = &mut self.chunk_mut().code;
         code[offset] = ((jump >> 8) & 0xff) as u8;
         code[offset + 1] = (jump & 0xff) as u8;
     }
     fn make_constant(&mut self, value: Value) -> u8 {
-        let constant = self.compiling_chunk.as_mut().unwrap().add_constant(value);
+        let constant = self.chunk_mut().add_constant(value);
         if constant > u8::MAX {
             self.error("Too many constants in one chunk");
             0
@@ -218,7 +216,7 @@ impl<'c> Compiler<'c> {
     fn end_compiler(&mut self) {
         self.emit_return();
         if cfg!(feature = "debug_print_code") && !self.parser.had_error {
-            disassemble_chunk(&self.heap, self.compiling_chunk.as_ref().unwrap(), "code");
+            disassemble_chunk(&self.heap, self.chunk_ref(), "code");
         }
     }
     fn begin_scope(&mut self) {
