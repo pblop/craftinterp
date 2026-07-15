@@ -241,7 +241,7 @@ impl VM {
                     match self.heap.globals.get(name) {
                         Some(value) => self.value_stack.push(*value),
                         None => {
-                            runtime_error!(self, "Undefined variable '{}'", name);
+                            runtime_error!(self, "Undefined variable '{}'.", name);
                             return InterpretResult::RuntimeError;
                         }
                     }
@@ -249,7 +249,7 @@ impl VM {
                 Ok(OpCode::SetGlobal) => {
                     let name = read_string!(self, chunk);
                     if !self.heap.globals.contains_key(name) {
-                        runtime_error!(self, "Undefined variable '{}'", name);
+                        runtime_error!(self, "Undefined variable '{}'.", name);
                         return InterpretResult::RuntimeError;
                     }
                     self.heap.globals.insert(name.clone(), *self.peek(0));

@@ -1,6 +1,7 @@
 use std::{fs, io, iter::zip, path::{Path, PathBuf}, process::Command};
 
 const BIN: &str = env!("CARGO_BIN_EXE_craftinterp"); 
+const CASES_DIR: &str = "tests/cases";
 
 fn walk_cases(cases_dir: PathBuf) -> Result<Vec<PathBuf>, io::Error>{
     let mut stack = vec![cases_dir];
@@ -19,7 +20,21 @@ fn walk_cases(cases_dir: PathBuf) -> Result<Vec<PathBuf>, io::Error>{
     Ok(files)
 }
 
-fn parse_expects(path: &PathBuf) -> Result<Vec<String>, String> {
+#[derive(Debug)]
+enum Expect {
+    Out(String),
+    RuntimeError(String)
+}
+impl Expect {
+    fn get_str(&self) -> &String {
+        match self {
+            Expect::Out(s) => s,
+            Expect::RuntimeError(s) => s,
+        }
+    }
+}
+
+fn parse_expects(path: &PathBuf) -> Result<Vec<Expect>, String> {
     let mut expects = Vec::new();
     let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
     for line in content.split("\n") {
@@ -28,7 +43,9 @@ fn parse_expects(path: &PathBuf) -> Result<Vec<String>, String> {
                 let comment = &line[comment_start+2..];
 
                 if comment.contains("expect: ") {
-                    expects.push(comment.replace("expect:", "").trim().to_string());
+                    expects.push(Expect::Out(comment.replace("expect:", "").trim().to_string()));
+                } else if comment.contains("expect runtime error:") {
+                    expects.push(Expect::RuntimeError(comment.replace("expect runtime error:", "").trim().to_string()));
                 } else if comment.contains("expect") {
                     return Err(format!("Expect found but not in the right form: {}", comment));
                 }
@@ -39,34 +56,68 @@ fn parse_expects(path: &PathBuf) -> Result<Vec<String>, String> {
     Ok(expects)
 }
 
+fn extract_lines(stdouterr: Vec<u8>) -> Result<Vec<String>, String> {
+    let utf8= String::from_utf8(stdouterr)
+        .map_err(|e| "Couldn't convert stdout to utf-8 string: ".to_owned() + e.to_string().as_str())?;
+    let mut lines = utf8.trim().split("\n").map(|x| x.to_owned()).collect::<Vec<String>>();
+    if lines.len() == 1 && lines[0].len() == 0 {
+        lines = vec![];
+    }
+    Ok(lines)
+}
+
+fn lines_match(expects: Vec<&Expect>, actual: Vec<String>, name: &str) -> Result<(), String> {
+    if expects.len() != actual.len() {
+        return Err(format!("The number of expects ({}) doesn't match the number of {} results ({})", 
+            expects.len(), name, actual.len()));
+    }
+    for (a,b) in zip(expects, actual) {
+        if *a.get_str() != b {
+            return Err(format!("{}: {} != {}", name, a.get_str(), b))
+        }
+    }
+    Ok(())
+}
+
+fn get_test_name(path: &PathBuf) -> String {
+    let file = path.file_prefix().unwrap();
+    let folder = path.parent().unwrap().file_prefix().unwrap();
+    format!("{}/{}", folder.display(), file.display())
+}
+
 fn run_case(path: &PathBuf) -> Result<(), String>{
-    println!("Performing test {:?}", path.file_prefix().unwrap());
+    println!("Performing test {:?}", get_test_name(path));
     let expects = parse_expects(path)
         .map_err(|e| "Couldn't find expects: ".to_owned() + e.as_str())?;
-    println!("expects: {:?}", expects);
+    //println!("expects: {:?}", expects);
 
     let out = Command::new(BIN).arg(path).output()
         .map_err(|e| "Couldn't run/extract program output: ".to_owned() + e.to_string().as_str())?;
-    let stdout = String::from_utf8(out.stdout)
-        .map_err(|e| "Couldn't convert stdout to utf-8 string: ".to_owned() + e.to_string().as_str())?;
-    let mut out_lines = stdout.trim().split("\n").collect::<Vec<&str>>();
-    if out_lines.len() == 1 && out_lines[0].len() == 0 {
-        out_lines = vec![];
-    }
+    let stdout_lines = extract_lines(out.stdout)?;
+    let stderr_lines = extract_lines(out.stderr)?
+        // Remove traces (e.g. [line )
+        .iter().filter(|x| !x.contains("[line "))
+        .map(|x| x.to_owned()).collect::<Vec<String>>();
 
-    println!("out: {:?}", out_lines);
+    //println!("out: {:?}", stdout_lines);
+    //println!("err: {:?}", stderr_lines);
 
-    let equal = expects.len() == out_lines.len() && zip(expects, out_lines)
-        .map(|(a, b) | a == b.to_owned())
-        .all(|x| x);
+    let out_expects = expects.iter()
+        .filter(|x| matches!(x, Expect::Out(_))).collect::<Vec<&Expect>>();
+    let runtime_expects = expects.iter()
+        .filter(|x| matches!(x, Expect::RuntimeError(_))).collect::<Vec<&Expect>>();
 
-    println!("{:?}", equal);
+    lines_match(out_expects, stdout_lines, "stdout")?;
+    lines_match(runtime_expects, stderr_lines, "runtime error")?;
+
+    //println!("{:?}", equal_stdout);
+    //println!("{:?}", equal_runtime);
     Ok(())
 }
 
 #[test]
 fn lox_suite() {
-    let cases_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+    let cases_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(CASES_DIR);
 
     let files = &walk_cases(cases_dir).expect("Couldn't read test cases");
     let mut failures = Vec::new();
