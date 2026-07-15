@@ -106,7 +106,7 @@ pub struct ObjectDisplay<'a> {
 impl std::fmt::Display for ObjectDisplay<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.object {
-            Object::String(s) => write!(f, "\"{}\"", s),
+            Object::String(s) => write!(f, "{}", s),
             Object::Function { arity: _, chunk: __, name} => {
                 let string_obj = self.heap.get(*name);
                 match string_obj {
