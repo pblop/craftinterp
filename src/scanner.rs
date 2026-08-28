@@ -148,28 +148,29 @@ impl<'s> Scanner<'s> {
             false
         }
     }
-    fn peek(&self) -> Option<char> {
-        self.source.chars().nth(self.current)
+    fn peek(&self) -> u8 {
+        // TODO: this is NOT UTF-8 compliant
+        self.source.as_bytes()[self.current]
     }
-    fn peek_next(&self) -> Option<char> {
-        self.source.chars().nth(self.current + 1)
+    fn peek_next(&self) -> u8 {
+        self.source.as_bytes()[self.current + 1]
     }
     fn skip_whitespace(&mut self) {
         loop {
             let c = self.peek();
             match c {
-                Some(' ' | '\r' | '\t') => {
+                b' ' | b'\r' | b'\t' => {
                     self.advance();
                 }
-                Some('\n') => {
+                b'\n' => {
                     self.line += 1;
                     self.advance();
                 }
-                Some('/') => {
-                    if self.peek_next() == Some('/') {
+                b'/' => {
+                    if self.peek_next() == b'/' {
                         // A comment goes until the end of the line.
-                        while let Some(ch) = self.peek()
-                            && ch != '\n'
+                        while let ch = self.peek()
+                            && ch != b'\n'
                         {
                             self.advance();
                         }
@@ -185,10 +186,10 @@ impl<'s> Scanner<'s> {
         self.current >= self.source.len()
     }
     fn string(&mut self) -> Token<'s> {
-        while let Some(c) = self.peek()
-            && c != '"'
+        while let c = self.peek()
+            && c != b'"'
         {
-            if c == '\n' {
+            if c == b'\n' {
                 self.line += 1;
             }
             self.advance();
@@ -203,19 +204,19 @@ impl<'s> Scanner<'s> {
         self.make_token(TokenType::String)
     }
     fn number(&mut self) -> Token<'s> {
-        while let Some(c) = self.peek()
-            && c.is_digit(10)
+        while let c = self.peek()
+            && c.is_ascii_digit()
         {
             self.advance();
         }
 
         // Look for a fractional part.
-        if self.peek() == Some('.') && self.peek_next().map_or(false, |c| c.is_digit(10)) {
+        if self.peek() == b'.' && self.peek_next().is_ascii_digit() {
             // Consume the "."
             self.advance();
 
-            while let Some(c) = self.peek()
-                && c.is_digit(10)
+            while let c = self.peek()
+                && c.is_ascii_digit()
             {
                 self.advance();
             }
@@ -223,8 +224,9 @@ impl<'s> Scanner<'s> {
         self.make_token(TokenType::Number)
     }
     fn identifier(&mut self) -> Token<'s> {
-        while let Some(c) = self.peek()
-            && Self::is_valid_identifier_char(c, false)
+        while let c = self.peek()
+            // NOTE: I think this "as char" is very unsafe
+            && Self::is_valid_identifier_char(c as char, false)
         {
             self.advance();
         }
