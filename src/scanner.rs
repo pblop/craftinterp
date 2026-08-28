@@ -90,6 +90,8 @@ macro_rules! two_char_token {
     }};
 }
 
+pub type CharType = u8;
+
 impl<'s> Scanner<'s> {
     pub fn new(source: &'s str) -> Self {
         Scanner {
@@ -109,37 +111,37 @@ impl<'s> Scanner<'s> {
 
         let c = self.advance();
         match c {
-            '(' => self.make_token(TokenType::LeftParen),
-            ')' => self.make_token(TokenType::RightParen),
-            '{' => self.make_token(TokenType::LeftBrace),
-            '}' => self.make_token(TokenType::RightBrace),
-            ';' => self.make_token(TokenType::Semicolon),
-            ',' => self.make_token(TokenType::Comma),
-            '.' => self.make_token(TokenType::Dot),
-            '-' => self.make_token(TokenType::Minus),
-            '+' => self.make_token(TokenType::Plus),
-            '/' => self.make_token(TokenType::Slash),
-            '*' => self.make_token(TokenType::Star),
-            '!' => two_char_token!(self, '=', TokenType::Bang, TokenType::BangEqual),
-            '=' => two_char_token!(self, '=', TokenType::Equal, TokenType::EqualEqual),
-            '<' => two_char_token!(self, '=', TokenType::Less, TokenType::LessEqual),
-            '>' => two_char_token!(self, '=', TokenType::Greater, TokenType::GreaterEqual),
-            '"' => self.string(),
-            c if c.is_digit(10) => self.number(),
+            b'(' => self.make_token(TokenType::LeftParen),
+            b')' => self.make_token(TokenType::RightParen),
+            b'{' => self.make_token(TokenType::LeftBrace),
+            b'}' => self.make_token(TokenType::RightBrace),
+            b';' => self.make_token(TokenType::Semicolon),
+            b',' => self.make_token(TokenType::Comma),
+            b'.' => self.make_token(TokenType::Dot),
+            b'-' => self.make_token(TokenType::Minus),
+            b'+' => self.make_token(TokenType::Plus),
+            b'/' => self.make_token(TokenType::Slash),
+            b'*' => self.make_token(TokenType::Star),
+            b'!' => two_char_token!(self, b'=', TokenType::Bang, TokenType::BangEqual),
+            b'=' => two_char_token!(self, b'=', TokenType::Equal, TokenType::EqualEqual),
+            b'<' => two_char_token!(self, b'=', TokenType::Less, TokenType::LessEqual),
+            b'>' => two_char_token!(self, b'=', TokenType::Greater, TokenType::GreaterEqual),
+            b'"' => self.string(),
+            c if c.is_ascii_digit() => self.number(),
             c if Self::is_valid_identifier_char(c, true) => self.identifier(),
             _ => self.error_token("Unexpected character."),
         }
     }
-    fn advance(&mut self) -> char {
-        let c = self.source.chars().nth(self.current).unwrap();
+    fn advance(&mut self) -> CharType {
+        let c = self.find_char(self.current).expect("Tried to advance but reached end of file.");
         self.current += 1;
         c
     }
-    fn r#match(&mut self, expected: char) -> bool {
+    fn r#match(&mut self, expected: CharType) -> bool {
         if self.is_at_end() {
             return false;
         }
-        let c = self.source.chars().nth(self.current).unwrap();
+        let c = self.find_char(self.current).expect("Tried to r#match but reached end of file.");
         if c == expected {
             // only advance if matched
             self.current += 1;
@@ -148,29 +150,37 @@ impl<'s> Scanner<'s> {
             false
         }
     }
-    fn peek(&self) -> u8 {
-        // TODO: this is NOT UTF-8 compliant
-        self.source.as_bytes()[self.current]
+    fn peek(&self) -> Option<CharType> {
+        self.find_char(self.current)
     }
-    fn peek_next(&self) -> u8 {
-        self.source.as_bytes()[self.current + 1]
+    fn peek_next(&self) -> Option<CharType> {
+        self.find_char(self.current + 1)
+    }
+    fn find_char(&self, idx: usize) -> Option<CharType> {
+        // TODO: this is NOT UTF-8 compliant
+        let bytes = self.source.as_bytes();
+        if idx >= bytes.len() {
+            None
+        } else {
+            Some(bytes[idx])
+        }
     }
     fn skip_whitespace(&mut self) {
         loop {
             let c = self.peek();
             match c {
-                b' ' | b'\r' | b'\t' => {
+                Some(b' ' | b'\r' | b'\t') => {
                     self.advance();
                 }
-                b'\n' => {
+                Some(b'\n') => {
                     self.line += 1;
                     self.advance();
                 }
-                b'/' => {
-                    if self.peek_next() == b'/' {
+                Some(b'/') => {
+                    if self.peek_next() == Some(b'/') {
                         // A comment goes until the end of the line.
                         while let ch = self.peek()
-                            && ch != b'\n'
+                            && ch != Some(b'\n')
                         {
                             self.advance();
                         }
@@ -183,13 +193,13 @@ impl<'s> Scanner<'s> {
         }
     }
     fn is_at_end(&self) -> bool {
-        self.current >= self.source.len()
+        self.current >= self.source.as_bytes().len()
     }
     fn string(&mut self) -> Token<'s> {
         while let c = self.peek()
-            && c != b'"'
+            && c != Some(b'"')
         {
-            if c == b'\n' {
+            if c == Some(b'\n') {
                 self.line += 1;
             }
             self.advance();
@@ -205,17 +215,17 @@ impl<'s> Scanner<'s> {
     }
     fn number(&mut self) -> Token<'s> {
         while let c = self.peek()
-            && c.is_ascii_digit()
+            && c.unwrap().is_ascii_digit()
         {
             self.advance();
         }
 
         // Look for a fractional part.
-        if self.peek() == b'.' && self.peek_next().is_ascii_digit() {
+        if self.peek() == Some(b'.') && self.peek_next().map_or(false, |c| c.is_ascii_digit()) {
             // Consume the "."
             self.advance();
 
-            while let c = self.peek()
+            while let Some(c) = self.peek()
                 && c.is_ascii_digit()
             {
                 self.advance();
@@ -224,9 +234,9 @@ impl<'s> Scanner<'s> {
         self.make_token(TokenType::Number)
     }
     fn identifier(&mut self) -> Token<'s> {
-        while let c = self.peek()
+        while let Some(c) = self.peek()
             // NOTE: I think this "as char" is very unsafe
-            && Self::is_valid_identifier_char(c as char, false)
+            && Self::is_valid_identifier_char(c, false)
         {
             self.advance();
         }
@@ -249,11 +259,11 @@ impl<'s> Scanner<'s> {
     }
 
     // static methods
-    fn is_valid_identifier_char(c: char, first_character: bool) -> bool {
+    fn is_valid_identifier_char(c: CharType, first_character: bool) -> bool {
         if first_character {
-            c.is_alphabetic() || c == '_'
+            c.is_ascii_alphabetic() || c == b'_'
         } else {
-            c.is_alphanumeric() || c == '_'
+            c.is_ascii_alphanumeric() || c == b'_'
         }
     }
     fn identifier_token_type(ident: &str) -> TokenType {
