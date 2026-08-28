@@ -7,20 +7,32 @@ pub fn disassemble_chunk(heap: &Heap, chunk: &Chunk, name: &str) {
     println!("== {} ==", name);
     let mut offset = 0;
     while offset < chunk.code.len() {
-        offset = disassemble_instruction(heap, chunk, offset);
+        let offset_result = disassemble_instruction(heap, chunk, offset);
+        offset = match offset_result {
+            Ok(new_offset) => new_offset,
+            Err(_) => return,
+        }
     }
 }
 
-pub fn disassemble_instruction(heap: &Heap, chunk: &Chunk, offset: usize) -> usize {
+pub fn disassemble_instruction(heap: &Heap, chunk: &Chunk, offset: usize) -> Result<usize, ()> {
     print!("{:04} ", offset);
-    if offset > 0 && chunk.lines[offset] == chunk.lines[offset - 1] {
+    if offset > 0 && offset < chunk.lines.len() && chunk.lines[offset] == chunk.lines[offset - 1] {
         print!("   | ");
+    } else if offset >= chunk.lines.len() {
+        print!("???? ");
+        eprintln!(
+            " Error: offset ({}) larger than actual lines length ({}).",
+            offset,
+            chunk.lines.len()
+        );
+        return Err(());
     } else {
         print!("{:4} ", chunk.lines[offset]);
     }
 
     let instruction: u8 = chunk.code[offset];
-    match instruction.try_into() {
+    Ok(match instruction.try_into() {
         Ok(OpCode::Return) => simple_instruction("OP_RETURN", offset),
         Ok(OpCode::Constant) => constant_instruction("OP_CONSTANT", heap, chunk, offset),
         Ok(OpCode::Negate) => simple_instruction("OP_NEGATE", offset),
@@ -49,7 +61,7 @@ pub fn disassemble_instruction(heap: &Heap, chunk: &Chunk, offset: usize) -> usi
             println!("Unknown opcode {}", instruction);
             offset + 1
         }
-    }
+    })
 }
 
 fn simple_instruction(name: &str, offset: usize) -> usize {
@@ -59,20 +71,22 @@ fn simple_instruction(name: &str, offset: usize) -> usize {
 fn constant_instruction(name: &str, heap: &Heap, chunk: &Chunk, offset: usize) -> usize {
     let constant_idx = chunk.code[offset + 1];
 
-    let constant_display: Box<dyn std::fmt::Display> = if (constant_idx as usize) < chunk.constants.len() {
-        Box::new(heap.display(&chunk.constants[constant_idx as usize]))
-    } else {
-        eprintln!("Failed to disassemble instruction {} at {}: constant idx is {}, but only {} \
-            constants in the chunk.", name, offset, constant_idx, chunk.constants.len());
-        Box::new("[ERROR]")
-    };
+    let constant_display: Box<dyn std::fmt::Display> =
+        if (constant_idx as usize) < chunk.constants.len() {
+            Box::new(heap.display(&chunk.constants[constant_idx as usize]))
+        } else {
+            eprintln!(
+                "Failed to disassemble instruction {} at {}: constant idx is {}, but only {} \
+            constants in the chunk.",
+                name,
+                offset,
+                constant_idx,
+                chunk.constants.len()
+            );
+            Box::new("[ERROR]")
+        };
 
-    println!(
-        "{:<16} {:4} {}",
-        name,
-        constant_idx,
-        constant_display
-    );
+    println!("{:<16} {:4} {}", name, constant_idx, constant_display);
     offset + 2
 }
 fn byte_instruction(name: &str, chunk: &Chunk, offset: usize) -> usize {
@@ -81,7 +95,12 @@ fn byte_instruction(name: &str, chunk: &Chunk, offset: usize) -> usize {
     offset + 2
 }
 fn jump_instruction(name: &str, sign: i32, chunk: &Chunk, offset: usize) -> usize {
-    let jump = (chunk.code[offset+1] as u16) << 8;
-    println!("{:<16} {:4} -> {}", name, offset, (offset as isize)+3+(sign as isize)*(jump as isize));
+    let jump = (chunk.code[offset + 1] as u16) << 8;
+    println!(
+        "{:<16} {:4} -> {}",
+        name,
+        offset,
+        (offset as isize) + 3 + (sign as isize) * (jump as isize)
+    );
     offset + 2
 }
