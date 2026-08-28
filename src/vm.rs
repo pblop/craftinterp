@@ -103,8 +103,8 @@ impl VM {
         }
         macro_rules! read_short {
             ($vm:expr, $chunk:expr) => {{
-                let hi = $chunk.code[$vm.ip-1] as u16;
-                let lo = $chunk.code[$vm.ip] as u16;
+                let hi = $chunk.code[$vm.ip] as u16;
+                let lo = $chunk.code[$vm.ip+1] as u16;
                 $vm.ip += 2;
                 hi << 8 | lo
             }};
