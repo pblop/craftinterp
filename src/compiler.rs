@@ -591,8 +591,6 @@ impl<'c> Compiler<'c> {
         } else {
             None
         };
-        self.consume(TokenType::Semicolon, "Expect second ';' in for.");
-        self.consume(TokenType::RightParen, "Expect ')' after for clauses.");
 
         // This is the third part, the increment expression. 
         // We jump over the increment, run the body, jump back up to the increment, run it, and
