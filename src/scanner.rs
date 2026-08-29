@@ -180,7 +180,7 @@ impl<'s> Scanner<'s> {
                     if self.peek_next() == Some(b'/') {
                         // A comment goes until the end of the line.
                         while let ch = self.peek()
-                            && ch != Some(b'\n')
+                            && (ch != Some(b'\n') && ch != None)
                         {
                             self.advance();
                         }
