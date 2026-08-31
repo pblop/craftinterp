@@ -71,10 +71,11 @@ impl VM {
     fn is_falsy(&self, value: &Value) -> bool {
         match value {
             Value::Bool(b) => !*b,
-            Value::Nil => false,
+            Value::Nil => true,
             // This diverges from lox (where all numbers are truthy).
             Value::Number(n) => *n == 0.0,
-            _ => true,
+            // TODO: I'd like to make empty strings falsy.
+            _ => false,
         }
     }
     fn concatenate(&mut self) {
