@@ -95,7 +95,7 @@ fn byte_instruction(name: &str, chunk: &Chunk, offset: usize) -> usize {
     offset + 2
 }
 fn jump_instruction(name: &str, sign: i32, chunk: &Chunk, offset: usize) -> usize {
-    let jump = (chunk.code[offset + 1] as u16) << 8;
+    let jump = (chunk.code[offset + 1] as u16) << 8 | (chunk.code[offset + 2] as u16);
     println!(
         "{:<16} {:4} -> {}",
         name,
