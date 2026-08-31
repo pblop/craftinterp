@@ -627,10 +627,11 @@ impl<'c> Compiler<'c> {
         let then_jump = self.emit_jump(OpCode::JumpIfFalse);
         self.emit_byte(OpCode::Pop);
         self.statement();
-        self.patch_jump(then_jump);
 
-        self.emit_byte(OpCode::Pop);
         let else_jump = self.emit_jump(OpCode::Jump);
+        self.patch_jump(then_jump);
+        self.emit_byte(OpCode::Pop);
+
         if self.r#match(TokenType::Else) {
             self.statement();
         }
