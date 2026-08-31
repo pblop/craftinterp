@@ -1,4 +1,4 @@
-use std::{fs, io::stderr, iter::zip, path::PathBuf, process::Command};
+use std::{fs, io::stderr, iter::zip, os::macos::raw, path::PathBuf, process::Command};
 
 // This file works as-is, but I commented out some lines because currently the
 // build.rs file creates separate test cases for each .lox file. To make this
@@ -28,14 +28,14 @@ const BIN: &str = env!("CARGO_BIN_EXE_craftinterp");
 enum Expect {
     Out(String),
     RuntimeError(String),
-    Trace(String)
+    CompileError(String)
 }
 impl Expect {
     fn get_str(&self) -> &String {
         match self {
             Expect::Out(s) => s,
             Expect::RuntimeError(s) => s,
-            Expect::Trace(s) => s,
+            Expect::CompileError(s) => s,
         }
     }
 }
@@ -43,21 +43,23 @@ impl Expect {
 fn parse_expects(path: &PathBuf) -> Result<Vec<Expect>, String> {
     let mut expects = Vec::new();
     let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    for line in content.split("\n") {
+    for (i, line) in content.lines().enumerate() {
         match line.find("//") {
             Some(comment_start) => {
-                let comment = &line[comment_start+2..];
+                let comment = &line[comment_start+2..].trim();
+                println!("Line {}", comment);
 
                 if comment.contains("expect: ") {
                     expects.push(Expect::Out(comment.replace("expect:", "").trim().to_string()));
                 } else if comment.contains("expect runtime error:") {
                     expects.push(Expect::RuntimeError(comment.replace("expect runtime error:", "").trim().to_string()));
-                } else if comment.contains("Error at") {
-                    expects.push(Expect::Trace(comment.replace("expect trace:", "").trim().to_string()));
-                
                 } else if comment.contains("expect") {
                     return Err(format!("Expect found but not in the right form: {}", comment));
-                }
+                } else if comment.starts_with("Error") {
+                    expects.push(Expect::CompileError(format!("[line {}] {}", i+1, comment.trim().to_string())));
+                } else if comment.starts_with("[line ") {
+                    expects.push(Expect::CompileError(comment.trim().to_string()));
+                } 
             }
             None => {}
         }
@@ -88,18 +90,8 @@ fn lines_match(expects: Vec<&Expect>, actual: Vec<String>, name: &str) -> Result
     Ok(())
 }
 
-fn lines_match_soft(expects: Vec<&Expect>, actual: Vec<String>, name: &str) -> Result<(), String> {
-    if expects.len() > actual.len() {
-        return Err(format!("The number of soft expects ({}) is greater than the number of {} results ({})", 
-            expects.len(), name, actual.len()));
-    }
-    for a in expects {
-        let found = actual.iter().find(|b| a.get_str() == *b);
-        if let Some(b) = found {
-            return Err(format!("(soft) {}: {} not in {}", name, a.get_str(), b))
-        }
-    }
-    Ok(())
+fn is_trace(s: &String) -> bool {
+    s.starts_with("[line ") && s.ends_with("in script")
 }
 
 //fn get_test_name(path: &PathBuf) -> String {
@@ -118,25 +110,26 @@ fn run_case(path: &PathBuf) -> Result<(), String>{
         .map_err(|e| "Couldn't run/extract program output: ".to_owned() + e.to_string().as_str())?;
     let stdout_lines = extract_lines(out.stdout)?;
     let raw_stderr_lines = extract_lines(out.stderr)?;
-    let stderr_lines = raw_stderr_lines
-        // Remove traces (e.g. [line )
-        .iter().filter(|x| !x.contains("[line "))
+
+    let runtime_lines = raw_stderr_lines
+        // Get matches without line, but remove traces
+        .iter().filter(|x| !x.starts_with("[line ") && !is_trace(x))
         .map(|x| x.to_owned()).collect::<Vec<String>>();
-    let trace_lines = raw_stderr_lines
-        // Get traces (e.g. [line )
-        .iter().filter(|x| x.contains("[line "))
+    let compile_lines = raw_stderr_lines
+        // Get matches with line, but remove traces
+        .iter().filter(|x| x.starts_with("[line ") && !is_trace(x))
         .map(|x| x.to_owned()).collect::<Vec<String>>();
 
     let out_expects = expects.iter()
         .filter(|x| matches!(x, Expect::Out(_))).collect::<Vec<&Expect>>();
     let runtime_expects = expects.iter()
         .filter(|x| matches!(x, Expect::RuntimeError(_))).collect::<Vec<&Expect>>();
-    let trace_expects = expects.iter()
-        .filter(|x| matches!(x, Expect::Trace(_))).collect::<Vec<&Expect>>();
+    let compile_expects = expects.iter()
+        .filter(|x| matches!(x, Expect::CompileError(_))).collect::<Vec<&Expect>>();
 
     lines_match(out_expects, stdout_lines, "stdout")?;
-    lines_match(runtime_expects, stderr_lines, "runtime error")?;
-    lines_match(trace_expects, trace_lines, "trace")?;
+    lines_match(runtime_expects, runtime_lines, "runtime error")?;
+    lines_match(compile_expects, compile_lines, "compile error")?;
 
     Ok(())
 }
