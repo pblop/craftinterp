@@ -188,8 +188,7 @@ impl VM {
                         self.value_stack.push(Value::Number(-n));
                     }
                     _ => {
-                        runtime_error!(self, "Operand must be a number");
-                        println!("Operand must be a number");
+                        runtime_error!(self, "Operand must be a number.");
                         return InterpretResult::RuntimeError;
                     }
                 },
@@ -208,7 +207,7 @@ impl VM {
                         self.value_stack.push(Value::Number(a + b));
                     }
                     _ => {
-                        runtime_error!(self, "Operands must be two numbers or two strings");
+                        runtime_error!(self, "Operands must be two numbers or two strings.");
                         return InterpretResult::RuntimeError;
                     }
                 },
