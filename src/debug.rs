@@ -102,5 +102,5 @@ fn jump_instruction(name: &str, sign: i32, chunk: &Chunk, offset: usize) -> usiz
         offset,
         (offset as isize) + 3 + (sign as isize) * (jump as isize)
     );
-    offset + 2
+    offset + 3
 }
