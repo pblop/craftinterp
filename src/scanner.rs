@@ -197,7 +197,7 @@ impl<'s> Scanner<'s> {
     }
     fn string(&mut self) -> Token<'s> {
         while let c = self.peek()
-            && c != Some(b'"')
+            && c != Some(b'"') && !self.is_at_end()
         {
             if c == Some(b'\n') {
                 self.line += 1;
